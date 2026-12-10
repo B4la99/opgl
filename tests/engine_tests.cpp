@@ -1,0 +1,490 @@
+// Engine-Tests ohne Fenster und ohne OpenGL. Aufruf: engine_tests [projektordner]
+#include "mini.h"
+
+#include "audio/Audio.h"
+#include "audio/Mixer.h"
+#include "core/Config.h"
+#include "core/Particles.h"
+#include "resources/AssetFiles.h"
+#include "resources/Material.h"
+
+#ifdef ENGINE_HAS_PHYSICS3D
+#include "physics3d/Physics3D.h"
+#endif
+
+#include "Dome.h"
+
+#include <filesystem>
+
+static std::string g_root;
+
+static AssetFiles projectAssets() {
+    AssetFiles a;
+    a.mount(std::filesystem::path(g_root) / "assets" / "base");
+    return a;
+}
+
+static std::shared_ptr<SoundData> constantSound(float value, size_t frames) {
+    auto s = std::make_shared<SoundData>();
+    s->samples.assign(frames * 2, value);
+    return s;
+}
+
+// ---- Audio ----------------------------------------------------------------------------------------------
+TEST(mixer_basic) {
+    Mixer m;
+    std::vector<float> out(200);
+    m.render(out.data(), 100);
+    CHECK(out[0] == 0.0f && out[199] == 0.0f);  // ohne Stimmen: Stille
+
+    const int h = m.play(constantSound(0.5f, 150), {});
+    CHECK(h > 0 && m.playing(h));
+    m.render(out.data(), 100);
+    CHECK_NEAR(out[0], 0.5, 1e-5);
+    CHECK_NEAR(out[199], 0.5, 1e-5);
+    m.render(out.data(), 100);  // nur noch 50 Frames Rest
+    CHECK_NEAR(out[2 * 49], 0.5, 1e-5);
+    CHECK_NEAR(out[2 * 60], 0.0, 1e-9);
+    CHECK(!m.playing(h));  // aufgeraeumt
+
+    // Lautstaerke und Bus
+    VoiceParams p;
+    p.volume = 0.5f;
+    m.busVolume[0] = 0.5f;
+    m.master = 0.5f;
+    m.play(constantSound(1.0f, 100), p);
+    m.render(out.data(), 100);
+    CHECK_NEAR(out[100], 0.125, 1e-4);
+
+    // Uebersteuern wird begrenzt
+    m.master = 1.0f;
+    m.busVolume[0] = 1.0f;
+    for (int i = 0; i < 5; ++i) m.play(constantSound(0.9f, 100), {});
+    m.render(out.data(), 100);
+    CHECK(out[0] <= 1.0f);
+
+    CHECK(m.play(nullptr, {}) == 0);
+}
+
+TEST(mixer_loop_stop_pitch) {
+    Mixer m;
+    VoiceParams loop;
+    loop.loop = true;
+    const int h = m.play(constantSound(0.25f, 10), loop);
+    std::vector<float> out(2000);
+    m.render(out.data(), 1000);
+    CHECK(m.playing(h));
+    CHECK_NEAR(out[1998], 0.25, 1e-5);  // laeuft weiter ueber das Ende hinaus
+    m.stop(h);
+    CHECK(!m.playing(h));
+
+    // Pitch 2 = doppelt so schnell zu Ende
+    VoiceParams fast;
+    fast.pitch = 2.0f;
+    const int g = m.play(constantSound(0.5f, 100), fast);
+    m.render(out.data(), 40);
+    CHECK(m.playing(g));
+    m.render(out.data(), 20);
+    CHECK(!m.playing(g));
+
+    // Musik-Bus getrennt stoppen
+    VoiceParams mus;
+    mus.bus = 1;
+    mus.loop = true;
+    const int a = m.play(constantSound(0.1f, 10), mus);
+    const int b = m.play(constantSound(0.1f, 10000), {});
+    m.stopBus(1);
+    CHECK(!m.playing(a) && m.playing(b));
+}
+
+TEST(mixer_spatial) {
+    Mixer m;
+    m.setListener({0, 0, 0}, {0, 0, -1}, {0, 1, 0});  // Blick nach -z, rechts = +x
+    std::vector<float> out(200);
+
+    VoiceParams p;
+    p.spatial = true;
+    p.position = {10, 0, 0};  // rechts
+    m.play(constantSound(1.0f, 1000), p);
+    m.render(out.data(), 100);
+    m.render(out.data(), 100);  // Verstaerkung ist eingeschwungen
+    CHECK(out[198] < 0.05f);           // links fast still
+    CHECK(out[199] > out[198] + 0.1f); // rechts lauter
+
+    m.stopAll();
+    p.position = {-10, 0, 0};  // links
+    m.play(constantSound(1.0f, 1000), p);
+    m.render(out.data(), 100);
+    m.render(out.data(), 100);
+    CHECK(out[198] > out[199] + 0.1f);
+
+    // Weiter weg = leiser, ausserhalb der Reichweite stumm
+    m.stopAll();
+    p.position = {0, 0, -5};
+    m.play(constantSound(1.0f, 1000), p);
+    m.render(out.data(), 100);
+    m.render(out.data(), 100);
+    const float nearGain = out[198];
+    m.stopAll();
+    p.position = {0, 0, -20};
+    m.play(constantSound(1.0f, 1000), p);
+    m.render(out.data(), 100);
+    m.render(out.data(), 100);
+    CHECK(out[198] < nearGain);
+    m.stopAll();
+    p.position = {0, 0, -100};
+    m.play(constantSound(1.0f, 1000), p);
+    m.render(out.data(), 100);
+    m.render(out.data(), 100);
+    CHECK_NEAR(out[198], 0.0, 1e-6);
+}
+
+TEST(audio_decode_wav_and_ogg) {
+    const AssetFiles assets = projectAssets();
+    std::string err;
+    auto wav = Audio::decode(assets, "shot", err);
+    CHECK(wav != nullptr);
+    if (wav) {
+        // 0,25 s bei 48 kHz
+        CHECK(wav->frames() > 11500 && wav->frames() < 12500);
+        float peak = 0;
+        for (float s : wav->samples) peak = std::max(peak, std::fabs(s));
+        CHECK(peak > 0.05f && peak <= 1.0f);
+    }
+    auto ogg = Audio::decode(assets, "music", err);
+    CHECK(ogg != nullptr);
+    if (ogg) {
+        CHECK(ogg->frames() > 48000 * 7 && ogg->frames() < 48000 * 9);
+        float peak = 0;
+        for (float s : ogg->samples) peak = std::max(peak, std::fabs(s));
+        CHECK(peak > 0.05f);
+    }
+    CHECK(Audio::decode(assets, "gibt_es_nicht", err) == nullptr);
+    CHECK(!err.empty());
+}
+
+// ---- Material -------------------------------------------------------------------------------------------
+TEST(material_parse) {
+    Material m;
+    std::string err;
+    const char* text =
+        "[material]\nshader = toon\ncull = none\nblend = alpha\ncolor = 1, 0.5, 0.25, 0.5\nmetallic = 0.7\nunbekannt = 1\n"
+        "[textures]\nalbedo = crate\nnoise = rauschen\n[params]\nsteps = 3\ntint = 1, 2, 3\nkaputt = abc\n";
+    CHECK(Material::parse(text, m, err));
+    CHECK(m.shader == "toon");
+    CHECK(m.cull == Material::Cull::None && m.blend == Material::Blend::Alpha);
+    CHECK(!m.depthWrite);  // transparent: standardmaessig keine Tiefe
+    CHECK_NEAR(m.color.g, 0.5, 1e-6);
+    CHECK_NEAR(m.color.a, 0.5, 1e-6);
+    CHECK_NEAR(m.metallic, 0.7, 1e-6);
+    CHECK(m.textures.size() == 2 && m.findTexture("noise") && m.findTexture("noise")->texture == "rauschen");
+    CHECK(m.params.size() == 2);  // "kaputt" wird uebersprungen
+    CHECK(m.params[1].components == 3 && std::fabs(m.params[1].value.z - 3.0f) < 1e-6f);
+
+    Material bad;
+    CHECK(!Material::parse("[nichts]\na = 1\n", bad, err));
+
+    // Mitgelieferte Materialien sind alle gueltig
+    const AssetFiles assets = projectAssets();
+    for (const std::string& f : assets.list("materials", ".mat")) {
+        std::string text2;
+        Material mat;
+        CHECK(assets.readText(f, text2) && Material::parse(text2, mat, err));
+    }
+}
+
+#ifdef ENGINE_HAS_PHYSICS3D
+// ---- Physik (Jolt) --------------------------------------------------------------------------------------
+TEST(physics_bodies_fall_and_rest) {
+    PhysicsWorld w;
+    const auto ground = w.addBox(PhysicsWorld::Type::Static, {0, -0.5f, 0}, {50, 1, 50});
+    const auto ball = w.addSphere(PhysicsWorld::Type::Dynamic, {0, 5, 0}, 1.0f);
+    const auto box = w.addBox(PhysicsWorld::Type::Dynamic, {3, 2, 0}, {1, 1, 1});
+    CHECK(w.valid(ground) && w.valid(ball) && w.valid(box));
+    CHECK(w.bodyCount() == 3);
+
+    const float y0 = w.position(ball).y;
+    for (int i = 0; i < 30; ++i) w.update(1.0f / 60.0f);
+    CHECK(w.position(ball).y < y0 - 0.5f);  // faellt
+    CHECK(w.velocity(ball).y < -2.0f);
+
+    for (int i = 0; i < 300; ++i) w.update(1.0f / 60.0f);
+    CHECK_NEAR(w.position(ball).y, 0.5, 0.05);   // liegt auf dem Boden (Radius 0,5)
+    CHECK_NEAR(w.position(box).y, 0.5, 0.05);
+    CHECK(glm::length(w.velocity(ball)) < 0.1f);
+    CHECK(w.position(ground).y == -0.5f);        // Statisches bewegt sich nicht
+
+    // transform() hat Position in der letzten Spalte
+    CHECK_NEAR(w.transform(box)[3][1], w.position(box).y, 1e-5);
+
+    w.remove(ball);
+    CHECK(!w.valid(ball) && w.bodyCount() == 2);
+}
+
+TEST(physics_bounce_impulse_userdata) {
+    PhysicsWorld w;
+    w.addBox(PhysicsWorld::Type::Static, {0, -0.5f, 0}, {50, 1, 50}, {1, 0, 0, 0}, {0.5f, 1.0f});
+    PhysicsWorld::Options o;
+    o.restitution = 1.0f;
+    o.userData = 4242;
+    const auto ball = w.addSphere(PhysicsWorld::Type::Dynamic, {0, 3, 0}, 0.5f, o);
+    CHECK(w.userData(ball) == 4242);
+    float minY = 100, maxAfter = 0;
+    bool bounced = false;
+    for (int i = 0; i < 240; ++i) {
+        w.update(1.0f / 60.0f);
+        const float y = w.position(ball).y;
+        if (w.velocity(ball).y > 1.0f) bounced = true;
+        if (bounced) maxAfter = std::max(maxAfter, y);
+        minY = std::min(minY, y);
+    }
+    CHECK(bounced);
+    CHECK(maxAfter > 1.5f);       // prallt wieder hoch
+    CHECK(minY > 0.2f);           // geht nie durch den Boden
+
+    // Impuls und Kraft
+    PhysicsWorld g({0, 0, 0});
+    const auto b = g.addSphere(PhysicsWorld::Type::Dynamic, {0, 0, 0}, 1.0f);
+    g.addImpulse(b, {10, 0, 0});
+    g.update(1.0f / 60.0f);
+    CHECK(g.velocity(b).x > 0.0f);
+    const float vx = g.velocity(b).x;
+    g.addForce(b, {1000, 0, 0});
+    g.update(1.0f / 60.0f);
+    CHECK(g.velocity(b).x > vx);
+}
+
+TEST(physics_raycast_and_contacts) {
+    PhysicsWorld w;
+    const auto ground = w.addBox(PhysicsWorld::Type::Static, {0, -0.5f, 0}, {50, 1, 50});
+    w.addBox(PhysicsWorld::Type::Static, {5, 1, 0}, {1, 2, 4});
+
+    PhysicsWorld::RayHit hit;
+    CHECK(w.raycast({0, 5, 0}, {0, -1, 0}, 100, hit));
+    CHECK(hit.body == ground);
+    CHECK_NEAR(hit.distance, 5.0, 1e-3);
+    CHECK_NEAR(hit.normal.y, 1.0, 1e-3);
+    CHECK_NEAR(hit.point.y, 0.0, 1e-3);
+    CHECK(w.raycast({0, 1, 0}, {1, 0, 0}, 100, hit));   // seitlich auf die Wand
+    CHECK_NEAR(hit.distance, 4.5, 1e-3);
+    CHECK_NEAR(hit.normal.x, -1.0, 1e-3);
+    CHECK(!w.raycast({0, 1, 0}, {-1, 0, 0}, 20, hit));  // ins Leere
+    CHECK(!w.raycast({0, 5, 0}, {0, -1, 0}, 2, hit));   // zu kurz
+
+    // Aufprall meldet einen Kontakt mit Geschwindigkeit
+    const auto ball = w.addSphere(PhysicsWorld::Type::Dynamic, {0, 4, 0}, 1.0f);
+    float maxSpeed = 0;
+    bool sawPair = false;
+    for (int i = 0; i < 120; ++i) {
+        w.update(1.0f / 60.0f);
+        for (const auto& c : w.takeContacts()) {
+            maxSpeed = std::max(maxSpeed, c.speed);
+            if ((c.a == ball && c.b == ground) || (c.a == ground && c.b == ball)) sawPair = true;
+        }
+    }
+    CHECK(sawPair);
+    CHECK(maxSpeed > 4.0f);
+    CHECK(w.takeContacts().empty());  // Liste wurde geleert
+
+    // Ausloeser (Sensor): meldet, aber Kugel faellt hindurch
+    PhysicsWorld::Options so;
+    so.sensor = true;
+    PhysicsWorld t;
+    const auto trigger = t.addBox(PhysicsWorld::Type::Static, {0, 2, 0}, {4, 1, 4}, {1, 0, 0, 0}, so);
+    const auto fall = t.addSphere(PhysicsWorld::Type::Dynamic, {0, 6, 0}, 0.5f);
+    bool entered = false;
+    for (int i = 0; i < 90; ++i) {
+        t.update(1.0f / 60.0f);
+        for (const auto& c : t.takeContacts())
+            if (c.sensor && (c.a == trigger || c.b == trigger)) entered = true;
+    }
+    CHECK(entered);
+    CHECK(t.position(fall).y < 1.0f);  // ist durchgefallen
+}
+
+TEST(physics_character_and_kinematic_and_mesh) {
+    PhysicsWorld w;
+    w.addBox(PhysicsWorld::Type::Static, {0, -0.5f, 0}, {100, 1, 100});
+    w.addBox(PhysicsWorld::Type::Static, {5, 1, 0}, {1, 2, 10});  // Wand bei x = 4,5
+
+    PhysicsCharacter c(w, {0, 3, 0});
+    for (int i = 0; i < 90; ++i) c.update(1.0f / 60.0f);
+    CHECK(c.onGround());
+    CHECK_NEAR(c.position().y, 0.0, 0.05);
+
+    // Laufen: 3 m/s fuer 1 s
+    c.setVelocity({3, 0, 0});
+    for (int i = 0; i < 60; ++i) c.update(1.0f / 60.0f);
+    CHECK_NEAR(c.position().x, 3.0, 0.2);
+
+    // Gegen die Wand: bleibt davor stehen (Kapselradius 0,35)
+    for (int i = 0; i < 120; ++i) c.update(1.0f / 60.0f);
+    CHECK(c.position().x < 4.5f && c.position().x > 3.9f);
+
+    // Springen: hoch und wieder landen
+    c.setVelocity({0, 0, 0});
+    c.jump(6.0f);
+    float peak = 0;
+    for (int i = 0; i < 120; ++i) {
+        c.update(1.0f / 60.0f);
+        peak = std::max(peak, c.position().y);
+    }
+    CHECK(peak > 1.2f && peak < 2.2f);   // v^2 / 2g = 1,83 m
+    CHECK(c.onGround());
+    c.jump(6.0f);                         // in der Luft wirkungslos? hier am Boden: springt
+    c.update(1.0f / 60.0f);
+    CHECK(c.position().y > 0.0f);
+
+    // Kinematische Plattform traegt keine Eigenbewegung, folgt aber dem Ziel
+    PhysicsWorld k;
+    const auto plat = k.addBox(PhysicsWorld::Type::Kinematic, {0, 0, 0}, {2, 0.2f, 2});
+    for (int i = 0; i < 60; ++i) {
+        k.moveKinematic(plat, {static_cast<float>(i) * 0.05f, 0, 0}, {1, 0, 0, 0}, 1.0f / 60.0f);
+        k.update(1.0f / 60.0f);
+    }
+    CHECK(k.position(plat).x > 2.0f);
+
+    // Dreiecksnetz als Boden: ein grosses Dreieck-Paar bei y = 0
+    PhysicsWorld m;
+    const std::vector<glm::vec3> v = {{-20, 0, -20}, {20, 0, -20}, {20, 0, 20}, {-20, 0, 20}};
+    const std::vector<uint32_t> idx = {0, 2, 1, 0, 3, 2};
+    CHECK(m.addMesh(v, idx) != PhysicsWorld::kNone);
+    const auto s = m.addSphere(PhysicsWorld::Type::Dynamic, {0, 3, 0}, 1.0f);
+    for (int i = 0; i < 180; ++i) m.update(1.0f / 60.0f);
+    CHECK_NEAR(m.position(s).y, 0.5, 0.1);
+}
+#endif
+
+// ---- Partikel -------------------------------------------------------------------------------------------
+TEST(particles_config_and_sim) {
+    ParticleConfig c;
+    std::string err;
+    CHECK(ParticleConfig::parse("[particles]\nrate = 100\nmax = 50\nlifetime = 0.5, 1\nspeed = 2, 2\ndirection = 0, 2, 0\nspread = 0\n"
+                                "gravity = 0, -10, 0\nblend = alpha\nsize = 1, 3\n", c, err));
+    CHECK(!c.additive && c.maxParticles == 50);
+    CHECK_NEAR(c.direction.y, 1.0, 1e-6);  // normalisiert
+    CHECK_NEAR(c.size.y, 3.0, 1e-6);
+    CHECK(!ParticleConfig::parse("[x]\n", c, err));
+
+    ParticleSystem sys(c, 5);
+    sys.position = {1, 2, 3};
+    for (int i = 0; i < 30; ++i) sys.update(1.0f / 60.0f);
+    CHECK(sys.particles().size() >= 40 && sys.particles().size() <= 50);  // 100/s * 0.5 s, begrenzt durch max
+    float maxY = 0;
+    for (const Particle& p : sys.particles()) {
+        maxY = std::max(maxY, p.pos.y);
+        CHECK_NEAR(p.pos.x, 1.0, 1e-4);        // spread 0: genau senkrecht
+        CHECK_NEAR(p.pos.z, 3.0, 1e-4);
+    }
+    CHECK(maxY > 2.05f);                       // wurde nach oben ausgestossen
+
+    // Auslaufen: ohne Emission verschwinden alle nach der maximalen Lebensdauer
+    sys.emitting = false;
+    for (int i = 0; i < 70; ++i) sys.update(1.0f / 60.0f);
+    CHECK(sys.finished());
+
+    // burst + Schwerkraft: nach oben geworfen, faellt irgendwann
+    c.rate = 0;
+    c.lifetime = {3, 3};
+    c.maxParticles = 1000;
+    ParticleSystem b(c, 9);
+    b.burst(10);
+    CHECK(b.particles().size() == 10);
+    for (int i = 0; i < 20; ++i) b.update(1.0f / 60.0f);
+    const float yEarly = b.particles()[0].pos.y;
+    for (int i = 0; i < 60; ++i) b.update(1.0f / 60.0f);
+    CHECK(b.particles()[0].vel.y < 0.0f);          // faellt wieder
+    CHECK(b.particles()[0].pos.y != yEarly);
+
+    // gleicher Startwert = gleicher Ablauf
+    ParticleSystem x(c, 3), y(c, 3);
+    x.burst(5); y.burst(5);
+    for (int i = 0; i < 10; ++i) { x.update(0.016f); y.update(0.016f); }
+    CHECK(x.particles()[2].pos == y.particles()[2].pos);
+
+    const AssetFiles assets = projectAssets();
+    for (const std::string& f : assets.list("particles", ".part")) {
+        std::string text;
+        ParticleConfig pc;
+        CHECK(assets.readText(f, text) && ParticleConfig::parse(text, pc, err));
+    }
+}
+
+int main(int argc, char** argv) {
+    g_root = argc > 1 ? argv[1] : std::filesystem::current_path().string();
+    return miniMain();
+}
+
+TEST(dome_dig_carry_deposit) {
+    dome::Game g(1);
+    const int mid = dome::kW / 2;
+    // In der Kuppel: nicht ueber die Erde hinaus
+    for (int i = 0; i < 200; ++i) g.movePlayer({1, 0}, 0.02f);
+    CHECK(g.player.x < dome::kShaft);
+    // Graben: Erde im Weg wird nach einer Weile frei
+    g.player = {0.0f, -1.5f};
+    CHECK(g.cells[2][mid] == dome::Cell::Dirt || g.cells[2][mid] == dome::Cell::Iron || g.cells[2][mid] == dome::Cell::Rock);
+    g.cells[2][mid] = dome::Cell::Dirt;
+    for (int i = 0; i < 100; ++i) g.movePlayer({0, -1}, 0.02f);
+    CHECK(g.cells[2][mid] == dome::Cell::Air);
+    CHECK(g.carried.empty());
+    // Eisen darunter: einsammeln
+    g.player = {0.0f, -2.5f};
+    g.cells[3][mid] = dome::Cell::Iron;
+    for (int i = 0; i < 200 && g.carried.empty(); ++i) g.movePlayer({0, -1}, 0.02f);
+    CHECK(g.carried.size() == 1);
+    CHECK(g.cells[3][mid] == dome::Cell::Air);
+    // voller Rucksack: Erz bleibt stehen
+    g.carried = {dome::Cell::Iron, dome::Cell::Iron};
+    g.player = {0.0f, -3.5f};
+    g.cells[4][mid] = dome::Cell::Iron;
+    for (int i = 0; i < 200; ++i) g.movePlayer({0, -1}, 0.02f);
+    CHECK(g.full);
+    CHECK(g.cells[4][mid] == dome::Cell::Iron);
+    // abliefern
+    g.player = {0.0f, 0.3f};
+    g.update(0.02f, {0, 5}, false);
+    CHECK(g.carried.empty());
+    CHECK(g.iron == 2);
+}
+
+TEST(dome_waves_and_upgrades) {
+    dome::Game g(2);
+    g.iron = 100;
+    g.gold = 5;
+    const int cost = g.cost(dome::Up::Laser);
+    CHECK(g.buy(dome::Up::Laser));
+    CHECK(g.iron == 100 - cost);
+    CHECK(g.laserDps() > 35.0f);
+    CHECK(g.buy(dome::Up::Capacity));
+    CHECK(g.capacity() == 3);
+    g.timer = 0.0f;
+    g.update(0.02f, {10, 1}, false);
+    CHECK(g.phase == dome::Phase::Defend);
+    CHECK(!g.buy(dome::Up::Laser));  // nur in der Mining-Phase
+    // Laser auf die Oberflaeche rechts: alle Monster sterben, Welle endet
+    int guard = 0;
+    while (g.phase == dome::Phase::Defend && guard++ < 20000) {
+        glm::vec2 aim = {10.0f, 0.5f};
+        for (const auto& m : g.monsters) {
+            aim = m.pos;
+            break;
+        }
+        g.update(0.02f, aim, true);
+    }
+    CHECK(g.phase == dome::Phase::Mine);
+    CHECK(g.wave == 2);
+    CHECK(g.domeHp > 0.0f);
+}
+
+TEST(dome_game_over) {
+    dome::Game g(3);
+    g.timer = 0.0f;
+    g.update(0.02f, {0, 5}, false);
+    int guard = 0;
+    while (g.phase == dome::Phase::Defend && guard++ < 100000) g.update(0.02f, {0, 20}, false);  // nie schiessen
+    CHECK(g.phase == dome::Phase::Over);
+    g.reset(9);
+    CHECK(g.phase == dome::Phase::Mine);
+    CHECK(g.domeHp == g.domeMax());
+}

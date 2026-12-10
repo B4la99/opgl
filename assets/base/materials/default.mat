@@ -1,0 +1,4 @@
+; Standard-Material fuer alles ohne eigenes: PBR, matt.
+[material]
+shader = pbr
+roughness = 0.8

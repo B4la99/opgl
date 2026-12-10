@@ -1,0 +1,52 @@
+; Demo-Szene. Alles hier ist Daten: Pack kann sie ueberschreiben (packs/<name>/scenes/demo.scene).
+[env]
+sky = gradient
+exposure = 1.0
+fog = 0.01
+
+[post]
+enabled = true
+bloom_strength = 0.25
+vignette = 0.3
+
+[camera]
+pos = 0, 3, 9
+look_at = 0, 1, 0
+
+[light sun]
+type = directional
+dir = -0.4, -1, -0.3
+intensity = 3
+shadow = true
+
+[light lamp]
+type = point
+pos = 0, 2.5, 1
+color = 1, 0.6, 0.3
+intensity = 25
+
+[box ground]
+pos = 0, -0.5, 0
+size = 40, 1, 40
+texture = ground
+uv = 0.5
+
+[box crate]
+pos = 3, 0.75, 0
+size = 1.5, 1.5, 1.5
+texture = crate
+
+[sphere ball]
+pos = -3, 1, 0
+diameter = 2
+material = metal
+
+[model hero]
+file = models/character.glb
+pos = 0, 0, 0
+clip = run
+yaw = 20
+
+[particles fire]
+effect = fire
+pos = 0, 0.2, 1

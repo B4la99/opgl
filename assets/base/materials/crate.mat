@@ -1,0 +1,6 @@
+[material]
+shader = pbr
+roughness = 0.7
+
+[textures]
+albedo = crate

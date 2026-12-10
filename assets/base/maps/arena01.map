@@ -1,0 +1,242 @@
+; Arena 01. Eine Box pro Block: pos = Mittelpunkt, size = volle Ausmasse (Meter).
+; Texturen liegen unter textures/<name>.png, uv_scale = Wiederholungen pro Meter.
+
+[map]
+name = Arena 01
+sky = 0.52, 0.70, 0.92
+
+[box ground]
+pos = 0, -0.5, 0
+size = 84, 1, 84
+color = 1, 1, 1
+texture = ground
+uv_scale = 0.25
+
+[box wall_n]
+pos = 0, 6, -42.5
+size = 86, 12, 1
+color = 1, 1, 1
+texture = wall
+uv_scale = 0.25
+
+[box wall_s]
+pos = 0, 6, 42.5
+size = 86, 12, 1
+color = 1, 1, 1
+texture = wall
+uv_scale = 0.25
+
+[box wall_e]
+pos = 42.5, 6, 0
+size = 1, 12, 86
+color = 1, 1, 1
+texture = wall
+uv_scale = 0.25
+
+[box wall_w]
+pos = -42.5, 6, 0
+size = 1, 12, 86
+color = 1, 1, 1
+texture = wall
+uv_scale = 0.25
+
+[box run_wall_l]
+pos = -3.2, 3.5, -2
+size = 1, 7, 30
+color = 0.85, 0.9, 1
+texture = wall
+uv_scale = 0.25
+
+[box run_wall_r]
+pos = 3.2, 3.5, -2
+size = 1, 7, 30
+color = 0.85, 0.9, 1
+texture = wall
+uv_scale = 0.25
+
+[box plat]
+pos = 0, 1.5, -30
+size = 14, 3, 8
+color = 0.9, 0.95, 1
+texture = metal
+uv_scale = 0.2
+
+[box stair1]
+pos = 0, 0.5, -24.5
+size = 8, 1, 3
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.2
+
+[box stair2]
+pos = 0, 1, -26.5
+size = 8, 2, 1.5
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.2
+
+[box plat_s]
+pos = 0, 1, 30
+size = 10, 2, 8
+color = 1, 0.95, 0.9
+texture = metal
+uv_scale = 0.2
+
+[box stair_s]
+pos = 0, 0.5, 24.5
+size = 6, 1, 3
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.2
+
+[box side_wall_e]
+pos = 22, 3, 6
+size = 1, 6, 22
+color = 1, 1, 1
+texture = wall
+uv_scale = 0.25
+
+[box side_wall_w]
+pos = -22, 3, -6
+size = 1, 6, 22
+color = 1, 1, 1
+texture = wall
+uv_scale = 0.25
+
+[box crate0]
+pos = 12, 1, 12
+size = 2, 2, 2
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate1]
+pos = -12, 1, 12
+size = 2, 2, 2
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate2]
+pos = 12, 1, -14
+size = 2, 2, 2
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate3]
+pos = -12, 1, -14
+size = 2, 2, 2
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate4]
+pos = 30, 1.5, 20
+size = 3, 3, 3
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate5]
+pos = -30, 1.5, -20
+size = 3, 3, 3
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate6]
+pos = 18, 1, 30
+size = 2, 2, 2
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate7]
+pos = -18, 1, -30
+size = 2, 2, 2
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate8]
+pos = 6, 0.75, 10
+size = 1.5, 1.5, 1.5
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box crate9]
+pos = -6, 0.75, -12
+size = 1.5, 1.5, 1.5
+color = 1, 1, 1
+texture = crate
+uv_scale = 0.5
+
+[box pillar0]
+pos = -24, 4, 24
+size = 1.6, 8, 1.6
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.3
+
+[box pillar1]
+pos = 24, 4, -24
+size = 1.6, 8, 1.6
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.3
+
+[box pillar2]
+pos = -24, 4, -26
+size = 1.6, 8, 1.6
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.3
+
+[box pillar3]
+pos = 26, 4, 26
+size = 1.6, 8, 1.6
+color = 1, 1, 1
+texture = metal
+uv_scale = 0.3
+
+[spawn]
+pos = -34, 0.1, -34
+yaw = 0.8
+
+[spawn]
+pos = 34, 0.1, -34
+yaw = -0.8
+
+[spawn]
+pos = -34, 0.1, 34
+yaw = 2.4
+
+[spawn]
+pos = 34, 0.1, 34
+yaw = -2.4
+
+[spawn]
+pos = 0, 0.1, 36
+yaw = 3.14
+
+[spawn]
+pos = 0, 0.1, -36
+yaw = 0
+
+[spawn]
+pos = -36, 0.1, 0
+yaw = 1.57
+
+[spawn]
+pos = 36, 0.1, 0
+yaw = -1.57
+
+[spawn]
+pos = -14, 0.1, 8
+yaw = 1
+
+[spawn]
+pos = 14, 0.1, -8
+yaw = -2

@@ -1,0 +1,14 @@
+; Lagerfeuer-Flamme
+[particles]
+blend = add
+max = 200
+rate = 70
+lifetime = 0.5, 1.0
+speed = 0.8, 1.6
+direction = 0, 1, 0
+spread = 18
+radius = 0.12
+gravity = 0, 1.2, 0
+size = 0.55, 0.05
+color_start = 1.0, 0.55, 0.15, 0.5
+color_end = 0.9, 0.1, 0.0, 0.0

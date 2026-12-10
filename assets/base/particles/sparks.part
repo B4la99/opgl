@@ -1,0 +1,14 @@
+; Funken (zum Ausloesen mit burst)
+[particles]
+blend = add
+max = 200
+rate = 0
+lifetime = 0.4, 0.9
+speed = 3, 7
+direction = 0, 1, 0
+spread = 70
+gravity = 0, -9, 0
+drag = 0.8
+size = 0.12, 0.0
+color_start = 1.0, 0.9, 0.5, 1
+color_end = 1.0, 0.4, 0.1, 0

@@ -1,0 +1,8 @@
+; Beispiel fuer einen anderen Shader pro Material.
+[material]
+shader = toon
+color = 1.0, 0.55, 0.2
+
+[params]
+steps = 3
+outline = 0.3

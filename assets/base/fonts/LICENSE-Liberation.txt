@@ -1,0 +1,2 @@
+Liberation Sans, Copyright (c) Red Hat, Inc. - licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
+Du kannst die Schrift ersetzen: packs/<name>/fonts/<datei>.ttf und config/theme.ini (font = fonts/<datei>.ttf).

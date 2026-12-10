@@ -1,0 +1,8 @@
+; Durchsichtig. Pack-Dateien mit gleichem Namen ersetzen dieses Material.
+[material]
+shader = pbr
+blend = alpha
+cull = none
+shadow = false
+color = 0.7, 0.9, 1.0, 0.35
+roughness = 0.05

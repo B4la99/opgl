@@ -1,0 +1,108 @@
+#pragma once
+// Einfachste Art, die Engine zu benutzen: ein Objekt, eine Schleife, ein paar Zeichenbefehle.
+//
+//   App app("Titel");
+//   while (app.frame()) {
+//       app.box({0, 0.5f, 0}, {1, 1, 1}, "crate");
+//       app.model("models/character.glb", {2, 0, 0}, app.time(), "run");
+//   }
+//
+// Die App entscheidet NICHTS fuer dich: keine festen Tasten, keine feste Kamera-Steuerung, keine feste GUI.
+//   - Tasten sind Aktionen aus config/input.ini:  app.pressed("quit"), app.down("forward") ...
+//   - Kamera-Bewegung ist optional (FlyCamera) oder dein eigener Code; die App setzt nur View/Projection.
+//   - GUI zeichnest du selbst ueber app.renderer() (beginHud/hudRect/endHud) oder ein eigenes Modul.
+// frame() endet nur, wenn das Fenster geschlossen wird.
+
+#include "renderer/Renderer.h"
+#include "renderer/Resources.h"
+#include "resources/Animator.h"
+#include "resources/AssetFiles.h"
+#include "audio/Audio.h"
+#include "ui/Ui.h"
+#include "window/Actions.h"
+#include "window/Input.h"
+#include "window/Window.h"
+
+#include <glm/glm.hpp>
+
+#include <map>
+#include <memory>
+#include <string>
+
+struct AppOptions {
+    std::string title = "Engine";
+    int width = 0, height = 0;  // 0 = automatisch
+    bool vsync = true;
+    std::string root;           // Projektordner; leer = von hier nach oben suchen
+};
+
+struct Camera {
+    glm::vec3 pos{0.0f, 3.0f, 8.0f};
+    float yaw = 0.0f;     // 0 = Blick nach -z
+    float pitch = -0.2f;  // Radiant, negativ = nach unten
+    float fov = 60.0f;    // Grad
+    float speed = 6.0f;   // wird nur von FlyCamera benutzt
+
+    void lookAt(const glm::vec3& eye, const glm::vec3& target);
+};
+
+class App {
+public:
+    explicit App(const AppOptions& options = {});
+    explicit App(const std::string& title) : App(AppOptions{title}) {}
+    ~App();
+
+    // Ein Frame beginnen: Eingabe lesen, Zeit, Bildschirm loeschen, Kamera an den Renderer geben. false = Fenster zu.
+    bool frame();
+
+    // ---- zeichnen (zwischen zwei frame()-Aufrufen) ----
+    // material = Name aus materials/ ("" = default). texture = Name aus textures/ ("" = die des Materials).
+    void box(const glm::vec3& center, const glm::vec3& size, const std::string& texture = "",
+             const glm::vec3& color = glm::vec3(1.0f), float uvScale = 1.0f, const std::string& material = "");
+    void sphere(const glm::vec3& center, float diameter, const std::string& material = "", const glm::vec3& color = glm::vec3(1.0f));
+    // Modell aus models/. yaw in Radiant. clip = Animationsname ("" = keine). id trennt mehrere Instanzen.
+    void model(const std::string& file, const glm::vec3& pos, float yaw = 0.0f, const std::string& clip = "",
+               float scale = 1.0f, int id = 0, const std::string& material = "");
+    void line(const glm::vec3& a, const glm::vec3& b, const glm::vec3& color = glm::vec3(1.0f), float thickness = 0.05f);
+
+    // ---- abfragen ----
+    bool down(const std::string& action) const { return actions.down(input_, action); }
+    bool pressed(const std::string& action) const { return actions.pressed(input_, action); }
+    void reload();
+    void screenshot(const std::string& path);  // aktuelles Bild als .ppm speichern  // Texturen, Modelle, Shader und input.ini neu laden
+    float dt() const { return dt_; }
+    float time() const { return time_; }
+    int width() const { return w_; }
+    int height() const { return h_; }
+
+    // ---- Zugriff auf die Teile ----
+    Camera camera;
+    Actions actions;  // aus config/input.ini; zur Laufzeit mit actions.bind("jump", "Space") aenderbar
+    glm::vec3 sky{0.45f, 0.6f, 0.8f};
+    Window& window() { return *window_; }
+    Renderer& renderer() { return *renderer_; }
+    Resources& resources() { return *resources_; }
+    Audio& audio() { return *audio_; }  // Hoerer folgt automatisch der Kamera
+    Ui& ui() { return *ui_; }  // ui().begin(app.input(), app.window().pixelScale()) ... ui().end()
+    AssetFiles& assets() { return assets_; }
+    Input& input() { return input_; }
+
+private:
+    void loadActions();
+
+    AssetFiles assets_;
+    std::unique_ptr<Window> window_;
+    std::unique_ptr<Resources> resources_;
+    std::unique_ptr<Renderer> renderer_;
+    std::unique_ptr<Ui> ui_;
+    std::unique_ptr<Audio> audio_;
+    Input input_;
+    struct Anim {
+        std::unique_ptr<AnimPlayer> player;
+        std::string clip;
+    };
+    std::map<std::string, Anim> anims_;
+    bool inFrame_ = false;
+    float dt_ = 0.0f, time_ = 0.0f, lastTicks_ = 0.0f;
+    int w_ = 1, h_ = 1;
+};

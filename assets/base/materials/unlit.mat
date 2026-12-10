@@ -1,0 +1,4 @@
+; Leuchtet, ohne Licht und Schatten (Leuchtspuren, Linien).
+[material]
+shader = unlit
+shadow = false
