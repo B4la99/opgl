@@ -1,6 +1,7 @@
 #pragma once
 
 #include "resources/Model.h"
+#include "resources/Shapes.h"
 
 #include <glad/gl.h>
 
@@ -28,9 +29,5 @@ private:
     GLsizei count_ = 0;
 };
 
-// Einheitswuerfel (-0.5 .. 0.5) mit Normalen und UVs
-MeshData makeUnitCube();
 // Quadrat (0..1) in der XY-Ebene, fuer HUD-Rechtecke
 MeshData makeUnitQuad();
-// Kugel mit Durchmesser 1
-MeshData makeUnitSphere(int segments = 32, int rings = 16);

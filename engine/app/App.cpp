@@ -33,7 +33,7 @@ App::App(const AppOptions& o) {
     audio_ = std::make_unique<Audio>(assets_);
     window_->setTextInput(true);
     loadActions();
-    lastTicks_ = static_cast<float>(SDL_GetTicks()) / 1000.0f;
+    lastTicks_ = static_cast<double>(SDL_GetTicksNS()) * 1e-9;
 }
 
 App::~App() = default;
@@ -59,6 +59,7 @@ void App::screenshot(const std::string& path) {
 }
 
 void App::reload() {
+    renderer_->dropQueued();  // schon gezeichnete Objekte zeigen auf Ressourcen, die gleich freigegeben werden
     resources_->clear();
     anims_.clear();
     audio_->clear();
@@ -79,27 +80,45 @@ bool App::frame() {
     while (SDL_PollEvent(&e)) input_.handleEvent(e);
     if (input_.quitRequested()) return false;
 
-    const float now = static_cast<float>(SDL_GetTicks()) / 1000.0f;
-    dt_ = std::min(now - lastTicks_, 0.1f);
+    const double now = static_cast<double>(SDL_GetTicksNS()) * 1e-9;
+    dt_ = static_cast<float>(std::min(now - lastTicks_, 0.1));
     lastTicks_ = now;
-    time_ += dt_;
+    time_ += static_cast<double>(dt_);
 
     window_->pixelSize(w_, h_);
-    renderer_->setTime(time_);
+    renderer_->setTime(static_cast<float>(time_));
     renderer_->beginFrame(w_, h_, sky);
     const glm::vec3 look(std::cos(camera.pitch) * std::sin(camera.yaw), std::sin(camera.pitch),
                          -std::cos(camera.pitch) * std::cos(camera.yaw));
-    renderer_->setCamera(glm::lookAt(camera.pos, camera.pos + look, glm::vec3(0, 1, 0)),
-                         glm::perspective(glm::radians(camera.fov), static_cast<float>(w_) / static_cast<float>(std::max(h_, 1)), 0.1f, 500.0f),
-                         camera.pos);
+    renderer_->setCamera(view(), projection(), camera.pos);
     audio_->setListener(camera.pos, look, glm::vec3(0, 1, 0));
     return true;
+}
+
+Mat4 App::view() const {
+    const glm::vec3 look(std::cos(camera.pitch) * std::sin(camera.yaw), std::sin(camera.pitch),
+                         -std::cos(camera.pitch) * std::cos(camera.yaw));
+    return math::lookAt(camera.pos, camera.pos + look);
+}
+
+Mat4 App::projection() const { return math::perspective(camera.fov, static_cast<float>(w_) / static_cast<float>(std::max(h_, 1)), 0.1f, 500.0f); }
+
+math::Ray App::mouseRay() const {
+    const float s = window_->pixelScale();  // Maus in Fenster-Einheiten, Bild in Pixeln
+    return math::screenRay(input_.mouseX() * s, input_.mouseY() * s, static_cast<float>(w_), static_cast<float>(h_), view(), projection());
 }
 
 void App::box(const glm::vec3& center, const glm::vec3& size, const std::string& texture, const glm::vec3& color, float uvScale,
               const std::string& material) {
     const Texture* tex = texture.empty() ? nullptr : &resources_->texture(texture, true);
     renderer_->drawBox(center, size, color, tex, uvScale, material.empty() ? nullptr : resources_->material(material));
+}
+
+void App::shape(Shape s, const glm::mat4& transform, const std::string& material, const glm::vec3& color, const std::string& texture) {
+    DrawOverrides ov;
+    ov.color = glm::vec4(glm::pow(color, glm::vec3(2.2f)), 1.0f);
+    if (!texture.empty()) ov.albedo = &resources_->texture(texture, true);
+    renderer_->drawShape(s, transform, material.empty() ? nullptr : resources_->material(material), ov);
 }
 
 void App::sphere(const glm::vec3& center, float diameter, const std::string& material, const glm::vec3& color) {

@@ -5,6 +5,7 @@
 #include "arena/sim/GameData.h"
 #include "arena/sim/Host.h"
 #include "arena/sim/Match.h"
+#include "arena/sim/Protocol.h"
 #include "arena/sim/Sim.h"
 #include "resources/Animator.h"
 #include "resources/AssetFiles.h"
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -637,6 +639,61 @@ TEST(net_loopback_prediction) {
     bool sawBot = false;
     for (const auto& kv : client.infos()) sawBot = sawBot || kv.second.bot;
     CHECK(sawBot);
+}
+
+TEST(net_hostile_packets) {
+    NetFixture f;
+    auto transport = f.hub.connect();
+    ClientSession client(
+        *transport, [&](const std::string&) { return &f.map; }, f.params, "Tester");
+    uint32_t seq = 0;
+    for (int tick = 0; tick < 120; ++tick) {
+        f.host.update(kDt);
+        client.update();
+        client.advanceClock(kDt);
+        if (client.joined()) client.sendInput(cmdOf(++seq, 0.1f * static_cast<float>(tick), 0, 127));
+    }
+    CHECK(client.joined());
+    const int id = client.myId();
+    CHECK(id >= 0);
+
+    // NaN/Inf-Winkel duerfen den Zustand nicht vergiften
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    for (int i = 0; i < 30; ++i) {
+        client.sendInput(cmdOf(++seq, nan, 0, 127));
+        client.sendInput(cmdOf(++seq, 0.0f, 0, 127, 0, inf));
+        f.host.update(kDt);
+    }
+    CHECK(finite3(f.match.state(id).pos));
+    CHECK(finite3(f.match.state(id).vel));
+    CHECK(std::isfinite(f.match.state(id).yaw) && std::isfinite(f.match.state(id).pitch));
+
+    // Zu grosse Pakete und Flut: kein Absturz, Zustand bleibt gueltig
+    std::vector<uint8_t> big(5000, 2);  // Typ 2 = irgendwas
+    big[0] = arena::proto::Input;
+    for (int i = 0; i < 400; ++i) transport->send(big, false);
+    std::vector<uint8_t> small(8, 0);
+    small[0] = arena::proto::Input;
+    for (int i = 0; i < 5000; ++i) transport->send(small, false);
+    f.host.update(kDt);
+    CHECK(finite3(f.match.state(id).pos));
+    CHECK(f.host.humanCount() == 1);
+}
+
+// Namen aus dem Netz: keine Steuerzeichen, hoechstens 24 Bytes
+TEST(net_name_is_cleaned) {
+    NetFixture f;
+    auto transport = f.hub.connect();
+    ByteWriter w;
+    w.u8(arena::proto::Hello);
+    w.u16(arena::proto::kVersion);
+    w.str(std::string("A\nB\x1b[31m") + std::string(60, 'x'));
+    transport->send(w.data, true);
+    f.host.update(kDt);
+    CHECK(f.host.humanCount() == 1);
+    const std::string name = f.match.name(f.match.playerIds().back());
+    CHECK(name.size() <= 24);
+    for (unsigned char ch : name) CHECK(ch >= 0x20 && ch != 0x7F);
 }
 
 TEST(net_two_clients_see_each_other) {

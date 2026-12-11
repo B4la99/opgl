@@ -5,10 +5,23 @@
 #include <glm/gtc/constants.hpp>
 
 namespace {
-std::string tail(const std::string& name, size_t prefix) { return name.size() > prefix ? name.substr(prefix) : std::string(); }
+// Section-Name = Typ, optional gefolgt von Leerzeichen und einem Namen: "box", "box boden". "boxes" ist KEIN Typ "box".
+bool isType(const std::string& name, const char* type) {
+    const size_t n = std::char_traits<char>::length(type);
+    return name.compare(0, n, type) == 0 && (name.size() == n || name[n] == ' ');
+}
+std::string tail(const std::string& name, size_t typeLen) {
+    return name.size() > typeLen + 1 ? name.substr(typeLen + 1) : std::string();
+}
+std::vector<const Config::Section*> ofType(const Config& cfg, const char* type) {
+    std::vector<const Config::Section*> out;
+    for (const Config::Section& s : cfg.sections())
+        if (isType(s.name, type)) out.push_back(&s);
+    return out;
+}
 }  // namespace
 
-bool SceneFile::load(App& app, const std::string& name) {
+bool SceneFile::load(App& app, const std::string& name, bool startSounds) {
     std::string text;
     if (!app.assets().readText("scenes/" + name + ".scene", text)) {
         LOG_ERROR("Szene nicht gefunden: scenes/%s.scene", name.c_str());
@@ -19,6 +32,7 @@ bool SceneFile::load(App& app, const std::string& name) {
     config_.parse(text);
 
     Renderer& r = app.renderer();
+    r.env = Environment{};  // nichts vom vorigen Level behalten; [post] und [camera] aendern nur, was sie nennen
     if (const Config::Section* s = config_.find("env")) {
         Environment& e = r.env;
         const std::string sky = s->getString("sky", "gradient");
@@ -53,7 +67,7 @@ bool SceneFile::load(App& app, const std::string& name) {
     }
 
     std::vector<Light> lights;
-    for (const Config::Section* s : config_.withPrefix("light")) {
+    for (const Config::Section* s : ofType(config_, "light")) {
         Light l;
         const std::string type = s->getString("type", "directional");
         l.type = type == "point" ? Light::Type::Point : type == "spot" ? Light::Type::Spot : Light::Type::Directional;
@@ -69,15 +83,16 @@ bool SceneFile::load(App& app, const std::string& name) {
     }
     r.setLights(lights);
 
-    for (const Config::Section* s : config_.withPrefix("particles")) {
-        const ParticleConfig* pc = app.resources().particles(s->getString("effect", tail(s->name, 10)));
+    for (const Config::Section* s : ofType(config_, "particles")) {
+        const ParticleConfig* pc = app.resources().particles(s->getString("effect", tail(s->name, 9)));
         if (!pc) continue;
         auto ps = std::make_unique<ParticleSystem>(*pc, static_cast<unsigned>(particles_.size()) + 1u);
         ps->position = s->getVec3("pos");
         particles_.push_back(std::move(ps));
     }
-    for (const Config::Section* s : config_.withPrefix("sound")) {
-        const std::string file = s->getString("file", tail(s->name, 6));
+    for (const Config::Section* s : ofType(config_, "sound")) {
+        if (!startSounds) continue;
+        const std::string file = s->getString("file", tail(s->name, 5));
         const float vol = s->getFloat("volume", 1.0f);
         if (s->has("pos")) app.audio().play3d(file, s->getVec3("pos"), vol);
         else app.audio().play(file, vol);
@@ -88,12 +103,12 @@ bool SceneFile::load(App& app, const std::string& name) {
 void SceneFile::draw(App& app) {
     int id = 0;
     for (const Config::Section& s : config_.sections()) {
-        if (s.name.rfind("box", 0) == 0) {
+        if (isType(s.name, "box")) {
             app.box(s.getVec3("pos"), s.getVec3("size", glm::vec3(1.0f)), s.getString("texture"), s.getVec3("color", glm::vec3(1.0f)),
                     s.getFloat("uv", 1.0f), s.getString("material"));
-        } else if (s.name.rfind("sphere", 0) == 0) {
+        } else if (isType(s.name, "sphere")) {
             app.sphere(s.getVec3("pos"), s.getFloat("diameter", 1.0f), s.getString("material"), s.getVec3("color", glm::vec3(1.0f)));
-        } else if (s.name.rfind("model", 0) == 0) {
+        } else if (isType(s.name, "model")) {
             const float yaw = s.getFloat("yaw", 0.0f) * glm::pi<float>() / 180.0f;
             app.model(s.getString("file"), s.getVec3("pos"), yaw, s.getString("clip"), s.getFloat("scale", 1.0f), 100 + id++,
                       s.getString("material"));

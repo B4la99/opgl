@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -67,6 +68,12 @@ public:
 
     // Shader neu aus den Packs laden. Bei Fehler bleibt der alte Stand, false + Meldung im Log.
     bool reloadShaders();
+    // Verwirft alles, was in diesem Frame schon gezeichnet wurde (die Liste haelt Zeiger auf Ressourcen).
+    // Muss vor Resources::clear() laufen. App::reload() macht das selbst.
+    void dropQueued() {
+        items_.clear();
+        particleBatches_.clear();
+    }
 
     void beginFrame(int pixelWidth, int pixelHeight, const glm::vec3& clearColor);
     void setCamera(const glm::mat4& view, const glm::mat4& projection, const glm::vec3& cameraPos);
@@ -95,6 +102,8 @@ public:
     void drawModel(const Resources::GpuModel& model, const glm::mat4& transform, const glm::vec3& tint,
                    const std::vector<glm::mat4>* joints, const Material* material = nullptr);
     // Partikel als Billboards zur Kamera (nach setCamera aufrufen). Textur: textures/<config.texture>.png, sonst weicher Fleck.
+    // Fertige Form (resources/Shapes.h) mit beliebiger Matrix/Transform. Flache Formen sind doppelseitig.
+    void drawShape(Shape shape, const glm::mat4& transform, const Material* material = nullptr, const Overrides& overrides = {});
     void drawParticles(const ParticleSystem& system);
     // Rohes OpenGL an dieser Stelle der Reihenfolge (Opaque-Phase, Kamera/Licht gesetzt, Tiefentest an).
     // Du darfst Zustand aendern, solltest aber Framebuffer/Viewport lassen.
@@ -169,6 +178,7 @@ private:
     GpuMesh cube_;
     GpuMesh quad_;
     GpuMesh sphere_;
+    std::map<Shape, std::unique_ptr<GpuMesh>> shapes_;
     GLuint emptyVao_ = 0;
 
     std::vector<Light> lights_;
@@ -199,6 +209,8 @@ private:
     GLuint hdrFbo_ = 0, hdrTex_ = 0;
     GLuint ldrFbo_ = 0, ldrTex_ = 0, ldr2Fbo_ = 0, ldr2Tex_ = 0;
     std::map<std::string, std::unique_ptr<Shader>> postCustom_;
+    std::set<std::string> postCustomFailed_;  // einmal melden, F5 versucht erneut
+    bool postBroken_ = false;                 // Post-Shader/Framebuffer kaputt: ohne Post weiterlaufen, F5 versucht erneut
     GLuint bloomFbo_[2][2] = {{0, 0}, {0, 0}}, bloomTex_[2][2] = {{0, 0}, {0, 0}};
     std::unique_ptr<Shader> postBright_, postBlur_, postComposite_, postFxaa_;
     void releasePostTargets();

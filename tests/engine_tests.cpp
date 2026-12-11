@@ -7,6 +7,8 @@
 #include "core/Particles.h"
 #include "resources/AssetFiles.h"
 #include "resources/Material.h"
+#include "resources/Shapes.h"
+#include "core/Math.h"
 
 #ifdef ENGINE_HAS_PHYSICS3D
 #include "physics3d/Physics3D.h"
@@ -487,4 +489,74 @@ TEST(dome_game_over) {
     g.reset(9);
     CHECK(g.phase == dome::Phase::Mine);
     CHECK(g.domeHp == g.domeMax());
+}
+
+TEST(shapes_geometry) {
+    const Shape all[] = {Shape::Cube, Shape::Sphere, Shape::Cylinder, Shape::Cone, Shape::Pyramid,
+                         Shape::Capsule, Shape::Torus, Shape::Plane, Shape::Quad, Shape::Triangle};
+    for (Shape s : all) {
+        const MeshData m = makeShape(s);
+        CHECK(!m.vertices.empty());
+        CHECK(m.indices.size() % 3 == 0 && !m.indices.empty());
+        bool inBox = true, indexOk = true;
+        for (const ModelVertex& v : m.vertices)
+            for (int k = 0; k < 3; ++k)
+                if (std::fabs(v.position[k]) > 0.5001f) inBox = false;
+        int wrong = 0;
+        for (size_t i = 0; i + 2 < m.indices.size(); i += 3) {
+            const uint32_t a = m.indices[i], b = m.indices[i + 1], c = m.indices[i + 2];
+            if (a >= m.vertices.size() || b >= m.vertices.size() || c >= m.vertices.size()) {
+                indexOk = false;
+                continue;
+            }
+            const glm::vec3 n = glm::cross(m.vertices[b].position - m.vertices[a].position, m.vertices[c].position - m.vertices[a].position);
+            if (glm::length(n) < 1e-7f) continue;  // entartet (Pol der Kugel)
+            const glm::vec3 avg = m.vertices[a].normal + m.vertices[b].normal + m.vertices[c].normal;
+            if (glm::dot(glm::normalize(n), avg) <= 0.0f) ++wrong;  // Windung gegen die Normale
+        }
+        if (!inBox || !indexOk || wrong) std::printf("    Form %s: inBox=%d index=%d falsch gewundene Dreiecke=%d\n", shapeName(s), inBox, indexOk, wrong);
+        CHECK(inBox);
+        CHECK(indexOk);
+        CHECK(wrong == 0);
+    }
+}
+
+TEST(transform_fluent) {
+    const Transform t = Transform::at({1, 2, 3}).yaw(1.0f).size(2.0f);
+    const glm::mat4 m = t;
+    CHECK(std::fabs(m[3].x - 1.0f) < 1e-5f && std::fabs(m[3].y - 2.0f) < 1e-5f && std::fabs(m[3].z - 3.0f) < 1e-5f);
+    CHECK(std::fabs(glm::length(glm::vec3(m[0])) - 2.0f) < 1e-4f);
+    const Transform fwd = Transform::at({0, 0, 0}).yaw(0.0f);
+    CHECK(std::fabs(fwd.forward().z + 1.0f) < 1e-5f);
+    const glm::mat4 child = Transform::at({0, 5, 0}) * Transform::at({1, 0, 0});
+    CHECK(std::fabs(child[3].x - 1.0f) < 1e-5f && std::fabs(child[3].y - 5.0f) < 1e-5f);
+}
+
+TEST(math_rays_and_decompose) {
+    const Mat4 view = math::lookAt({0, 0, 10}, {0, 0, 0});
+    const Mat4 proj = math::perspective(60.0f, 2.0f);
+    // Bildmitte zeigt auf den Ursprung
+    const math::Ray c = math::screenRay(400, 200, 800, 400, view, proj);
+    CHECK(std::fabs(c.dir.z + 1.0f) < 1e-4f && std::fabs(c.dir.x) < 1e-4f);
+    // Runde: Weltpunkt -> Bildschirm -> Strahl -> Ebene = derselbe Punkt
+    const Vec3 p(2.0f, 1.0f, 0.0f);
+    const Vec2 s = math::worldToScreen(p, proj * view, 800, 400);
+    const auto hit = math::rayPlaneHit(math::screenRay(s.x, s.y, 800, 400, view, proj), {0, 0, 0}, {0, 0, 1});
+    CHECK(hit.has_value());
+    CHECK(hit && glm::length(*hit - p) < 1e-3f);
+    // Kugel/Box
+    float t = 0;
+    CHECK(math::raySphere(c, {0, 0, 0}, 1.0f, t) && std::fabs(t - 9.0f) < 1e-3f);
+    CHECK(!math::raySphere(c, {5, 0, 0}, 1.0f, t));
+    CHECK(math::rayBox(c, {-1, -1, -1}, {1, 1, 1}, t) && std::fabs(t - 9.0f) < 1e-3f);
+    CHECK(!math::rayBox(c, {3, 3, -1}, {4, 4, 1}, t));
+    // compose <-> decompose
+    const Vec3 pos(1, 2, 3), eul(0.3f, -0.8f, 0.5f), sc(2, 3, 0.5f);
+    const Transform d = math::decompose(math::compose(pos, eul, sc));
+    CHECK(glm::length(d.position - pos) < 1e-5f && glm::length(d.scale - sc) < 1e-4f && glm::length(d.rotation - eul) < 1e-4f);
+    // facing
+    const Vec3 want = glm::normalize(Vec3(1, 0.5f, -2));
+    CHECK(glm::length(Transform().facing(want).forward() - want) < 1e-5f);
+    CHECK(std::fabs(math::wrapAngle(7.0f) - (7.0f - math::tau)) < 1e-5f);
+    CHECK(math::moveTowards(0.0f, 1.0f, 0.25f) == 0.25f);
 }

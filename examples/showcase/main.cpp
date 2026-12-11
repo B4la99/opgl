@@ -31,14 +31,22 @@ int main(int argc, char** argv) {
         });
 
         app.audio().music("music", 0.3f);
-        ParticleSystem fire(*app.resources().particles("fire"), 1);
-        fire.position = {-5, 0.2f, 3};
-        ParticleSystem smoke(*app.resources().particles("smoke"), 2);
-        smoke.position = {-5, 1.0f, 3};
-        ParticleSystem sparks(*app.resources().particles("sparks"), 3);
-        sparks.position = {0, 2.2f, -4};
+        // Partikel-Dateien koennen in einem Pack fehlen oder kaputt sein: dann einfach ohne diesen Effekt weiter
+        auto makeFx = [&](const char* name, unsigned seed, glm::vec3 pos) -> std::unique_ptr<ParticleSystem> {
+            const ParticleConfig* cfg = app.resources().particles(name);
+            if (!cfg) return nullptr;
+            auto ps = std::make_unique<ParticleSystem>(*cfg, seed);
+            ps->position = pos;
+            return ps;
+        };
+        auto fire = makeFx("fire", 1, {-5, 0.2f, 3});
+        auto smoke = makeFx("smoke", 2, {-5, 1.0f, 3});
+        auto sparks = makeFx("sparks", 3, {0, 2.2f, -4});
         if (shot)  // fuer das Bild schon "eingeschwungen"
-            for (int i = 0; i < 90; ++i) { fire.update(1 / 60.0f); smoke.update(1 / 60.0f); }
+            for (int i = 0; i < 90; ++i) {
+                if (fire) fire->update(1 / 60.0f);
+                if (smoke) smoke->update(1 / 60.0f);
+            }
         int frames = 0;
         while (app.frame()) {
             if (app.pressed("quit")) break;
@@ -57,14 +65,11 @@ int main(int argc, char** argv) {
             app.model("models/character.glb", {-1.5f, 0, -1.5f}, t, "run");
             app.model("models/character.glb", {1.5f, 0, -1.5f}, -t, "idle", 1.0f, 1, "toon");
 
-            fire.update(app.dt());
-            smoke.update(app.dt());
-            sparks.update(app.dt());
-            if (app.pressed("primary") && !app.ui().wantsMouse()) sparks.burst(40);
-            if (shot && frames == 0) sparks.burst(40);
-            app.renderer().drawParticles(smoke);
-            app.renderer().drawParticles(fire);
-            app.renderer().drawParticles(sparks);
+            for (auto* fx : {smoke.get(), fire.get(), sparks.get()})
+                if (fx) fx->update(app.dt());
+            if (sparks && ((app.pressed("primary") && !app.ui().wantsMouse()) || (shot && frames == 0))) sparks->burst(40);
+            for (auto* fx : {smoke.get(), fire.get(), sparks.get()})
+                if (fx) app.renderer().drawParticles(*fx);
 
             // UI: Panel mit Reglern, die direkt auf den Renderer wirken
             static float exposure = 1.0f;

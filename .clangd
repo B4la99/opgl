@@ -1,10 +1,11 @@
+# Relative Pfade: gelten ab dem Ordner dieser Datei. Die _deps-Ordner gibt es nach dem ersten "cmake -S . -B build".
 CompileFlags:
   Add:
     - -std=c++20
-    - -IC:/Users/bela/projekte/opgl/engine
-    - -IC:/Users/bela/projekte/opgl/examples
-    - -IC:/Users/bela/projekte/opgl/third_party
-    - -IC:/Users/bela/projekte/opgl/glad/include
-    - -IC:/Users/bela/projekte/opgl/build/_deps/sdl3-src/include
-    - -IC:/Users/bela/projekte/opgl/build/_deps/glm-src
-    - -IC:/Users/bela/projekte/opgl/build/_deps/enet-src/include
+    - -Iengine
+    - -Iexamples
+    - -Ithird_party
+    - -Iglad/include
+    - -Ibuild/_deps/sdl3-src/include
+    - -Ibuild/_deps/glm-src
+    - -Ibuild/_deps/enet-src/include

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "window/Actions.h"
 #include "window/Input.h"
 #include "window/Window.h"
 #include "arena/sim/Client.h"
@@ -45,11 +46,13 @@ private:
     void drawHud(int w, int h);
     void updateTitle();
     void reloadAssets();
+    void loadActions();
 
     AppOptions options_;
     arena::GameData data_;
     std::unique_ptr<Window> window_;
     Input input_;
+    Actions actions_;  // Tasten aus config/input.ini (Pack-ueberschreibbar)
     std::unique_ptr<Resources> resources_;
     std::unique_ptr<Renderer> renderer_;
 
@@ -74,6 +77,7 @@ private:
     glm::vec3 camPos_{0.0f};
 
     std::map<int, AnimPlayer> anims_;
+    std::map<int, float> lastAttack_;  // letzte attackTime je Spieler (neuer Schlag = Animation von vorn)
     struct Tracer {
         glm::vec3 from, to;
         float life;

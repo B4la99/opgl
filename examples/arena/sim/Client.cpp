@@ -123,6 +123,7 @@ void ClientSession::onSnapshot(ByteReader& r) {
     const PlayerState authoritative = PlayerState::readFull(r);
     const int count = r.u8();
     if (!r.ok()) return;
+    if (!std::isfinite(authoritative.pos.x) || !std::isfinite(authoritative.pos.y) || !std::isfinite(authoritative.pos.z)) return;  // kaputtes Paket
 
     Snap snap;
     snap.tick = tick;

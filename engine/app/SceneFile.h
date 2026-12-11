@@ -5,6 +5,7 @@
 //   [post]                     enabled, bloom, bloom_threshold, bloom_strength, vignette, fxaa
 //   [camera]                   pos = x,y,z   look_at = x,y,z   fov = 60
 //   [light sun]                type = directional|point|spot, color, intensity, pos, dir, range, inner, outer, shadow
+//   Jeder Abschnitt heisst "typ" oder "typ name" (Leerzeichen!); [boxes] ist kein Typ box.
 //   [box name]                 pos, size, texture, color, uv, material
 //   [sphere name]              pos, diameter, material, color
 //   [model name]               file, pos, yaw (Grad), scale, clip, material
@@ -24,7 +25,8 @@
 class SceneFile {
 public:
     // false, wenn die Datei fehlt. Setzt Umgebung, Licht und Kamera der App.
-    bool load(App& app, const std::string& name);
+    // startSounds = false: [sound]-Eintraege nicht starten (z.B. beim erneuten Laden derselben Szene).
+    bool load(App& app, const std::string& name, bool startSounds = true);
     // Zeichnet alle Objekte und aktualisiert Partikel (Zeit = app.dt()).
     void draw(App& app);
 

@@ -67,33 +67,6 @@ void GpuMesh::draw() const {
     glBindVertexArray(0);
 }
 
-MeshData makeUnitCube() {
-    MeshData m;
-    m.name = "unit_cube";
-    struct Face {
-        glm::vec3 n, u, v;  // Normale und zwei Achsen, so dass u x v = n (gegen den Uhrzeigersinn von aussen)
-    };
-    const Face faces[6] = {
-        {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},   {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
-        {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}},  {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}},  {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}},
-    };
-    for (const Face& f : faces) {
-        const uint32_t base = static_cast<uint32_t>(m.vertices.size());
-        const glm::vec2 uvs[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-        const glm::vec2 corners[4] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-        for (int i = 0; i < 4; ++i) {
-            ModelVertex v;
-            v.position = (f.n + f.u * corners[i].x + f.v * corners[i].y) * 0.5f;
-            v.normal = f.n;
-            v.uv = uvs[i];
-            m.vertices.push_back(v);
-        }
-        const uint32_t idx[6] = {0, 1, 2, 0, 2, 3};
-        for (uint32_t i : idx) m.indices.push_back(base + i);
-    }
-    return m;
-}
-
 MeshData makeUnitQuad() {
     MeshData m;
     m.name = "unit_quad";
@@ -105,32 +78,5 @@ MeshData makeUnitQuad() {
         m.vertices.push_back(v);
     }
     m.indices = {0, 1, 2, 0, 2, 3};
-    return m;
-}
-
-MeshData makeUnitSphere(int segments, int rings) {
-    MeshData m;
-    m.name = "sphere";
-    for (int r = 0; r <= rings; ++r) {
-        const float v = static_cast<float>(r) / static_cast<float>(rings);
-        const float phi = v * 3.14159265f;
-        for (int s = 0; s <= segments; ++s) {
-            const float u = static_cast<float>(s) / static_cast<float>(segments);
-            const float theta = u * 6.2831853f;
-            const glm::vec3 n(std::sin(phi) * std::cos(theta), std::cos(phi), std::sin(phi) * std::sin(theta));
-            ModelVertex vtx;
-            vtx.position = n * 0.5f;
-            vtx.normal = n;
-            vtx.uv = glm::vec2(u, v);
-            m.vertices.push_back(vtx);
-        }
-    }
-    const uint32_t stride = static_cast<uint32_t>(segments + 1);
-    for (int r = 0; r < rings; ++r)
-        for (int s = 0; s < segments; ++s) {
-            const uint32_t a = static_cast<uint32_t>(r) * stride + static_cast<uint32_t>(s);
-            const uint32_t b = a + stride;
-            m.indices.insert(m.indices.end(), {a, a + 1, b, a + 1, b + 1, b});
-        }
     return m;
 }

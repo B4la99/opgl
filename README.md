@@ -26,7 +26,7 @@ int main() {
     }
 }
 ```
-Eingebaut: WASD/Maus-Kamera, Shift schneller, Tab Maus frei, F5 Reload, Esc Ende.
+Die `App` baut nichts fest ein: keine Tasten, keine Kamera-Steuerung, keine GUI. `FlyCamera` ist optional, Tasten kommen aus `config/input.ini`.
 
 ## Renderer (Godot-3D-artig, ohne Node-System)
 - **Materialien** als Dateien: `materials/<name>.mat` wählt Shader, Zustand (cull/blend/depth), Werte und eigene Parameter/Texturen.
@@ -35,7 +35,7 @@ Eingebaut: WASD/Maus-Kamera, Shift schneller, Tab Maus frei, F5 Reload, Esc Ende
 - **PBR** (Metallic/Roughness, Normal-Map, ORM, Emissive) – glTF-Materialien werden übernommen.
 - **Licht**: bis 8 (Directional, Point, Spot), `renderer.setLights({...})`; **Schatten** für ein Directional-Licht (PCF).
 - **Himmel**: Verlauf, Farbe oder Cubemap (`textures/<name>_px/nx/py/ny/pz/nz.png`), Sonne, Nebel, Tonemapping (ACES), Belichtung → `renderer.env`.
-- **Noch nicht**: Post-Processing (Bloom, SSAO), Schatten für Point/Spot, Partikel, Audio, Physik (nur AABB), UI/Text, Szenenformat.
+- **Noch nicht**: SSAO, Schatten für Point/Spot, Cascaded Shadow Maps, vorgefilterte Umgebungsbeleuchtung (IBL), Instancing.
 
 ## Beispiele (`examples/`)
 - `showcase`: Materialien, Licht, Schatten, Toon-Shader (`showcase --shot bild.ppm` speichert ein Bild).
@@ -52,7 +52,7 @@ Voraussetzung `glad/` (GL 3.3 core): `python -m pip install glad2` und `python -
 ## Ressourcen (wie Resource-Packs / osu-Skins)
 Lose Dateien: PNG, glTF/GLB, INI, GLSL. `assets/base` zuerst, danach `packs/<name>/` alphabetisch; später überschreibt früher.
 Ordner mit `_` oder `.` am Anfang sind aus. Gleicher Pfad = Override (z. B. `packs/x/textures/wall.png`).
-F5 im Beispiel: Texturen, Modelle, Shader neu laden. Platzhalter: `python tools/gen_assets.py`.
+F5 im Beispiel: Texturen, Modelle, Shader neu laden. Texturen, Modell, Karte und Sounds liegen fertig im Repo. Neu erzeugen nur bei Bedarf: `python tools/gen_assets.py` (Texturen, Modell, Karte) und `python tools/gen_sounds.py` (Sounds).
 
 
 ## Weitere Module (alles optional, alles Daten + kleine Klassen)
@@ -84,3 +84,37 @@ Packs: `packs/<name>/` ueberschreibt `assets/base/` Datei fuer Datei; F5 laedt n
 
 Graben (WASD gegen Erde laufen), Erz in die Kuppel tragen, Upgrades kaufen; wenn der Timer ablaeuft, Monster mit Maus + linker Taste per Laser abwehren.
 Logik in `examples/dome/Dome.h` (ohne OpenGL, getestet in `engine_tests`), Darstellung in `main.cpp` (~200 Zeilen).
+
+## Formen, Transform, Fertig-Shader
+
+```cpp
+app.shape(Shape::Cone, Transform::at({0, 1, 0}).yaw(app.time()).size(1, 2, 1), "toon", {1, 0.5f, 0});
+app.shape(Shape::Torus, Transform::at({3, 1, 0}).pitch(0.5f), "wireframe");
+const glm::mat4 m = Transform::at({0, 5, 0}) * Transform::at({1, 0, 0});   // Eltern * Kind
+```
+- **Formen** (`resources/Shapes.h`, alle 1 gross, `size()` bestimmt das Mass): Cube, Sphere, Cylinder, Cone, Pyramid, Capsule, Torus, Plane, Quad, Triangle.
+- **Transform** ersetzt Matrizen: `at / moved / yaw / pitch / roll / size`, `forward() / up() / right()`; ueberall, wo `glm::mat4` verlangt wird, geht auch eine Transform.
+- **Fertige Materialien** (`materials/*.mat`, einfach als Name angeben): `default` (PBR), `unlit`, `toon`, `metal`, `glass`, `normals` (Debug), `checker`, `gradient`, `hologram` (leuchtender Rand), `wireframe`. Eigene: .mat kopieren, `shader` und `[params]` aendern.
+- Beispiel `shapes` zeigt alles.
+
+## Mathe: `core/Math.h`
+
+Ein Header fuer alles mit Vektoren/Matrizen (`#include "core/Math.h"`, ist in `Engine.h` drin). Konventionen: rechtshaendig, +y oben, Blick nach -z, Radiant, Euler-Reihenfolge der Transform Roll -> Pitch -> Yaw.
+
+| Was | API |
+|---|---|
+| Typen | `Vec2 Vec3 Vec4 Mat3 Mat4 Quat` |
+| Transform | `Transform::at(p).yaw(a).pitch(b).size(2)`, `.facing(dir)`, `.lookAt(ziel)`, `.forward()/up()/right()` |
+| Matrizen | `math::perspective(fovGrad, aspect)`, `ortho`, `lookAt`, `compose(pos, euler, scale)`, `decompose(mat)`, `point(m, p)`, `dir(m, d)` |
+| Strahlen | `math::screenRay(px, py, w, h, view, proj)`, `rayPlaneHit`, `raySphere`, `rayBox`, `worldToScreen` |
+| Kleinkram | `rad deg lerp smoothstep remap moveTowards wrapAngle clamp01` |
+| Kamera/Maus | `app.view()`, `app.projection()`, `app.mouseRay()` (z.B. `math::rayPlaneHit(app.mouseRay(), {0,0,0}, {0,1,0})` = Punkt auf dem Boden unter der Maus) |
+
+
+## Regeln, die man kennen sollte
+- **Frame-Ablauf:** `app.frame()` -> `draw*`/`box`/`shape` stellen in eine Liste -> gezeichnet wird beim naechsten `frame()` (oder bei `ui.end()`). Die Liste haelt Zeiger auf Ressourcen.
+- **`app.reload()`** verwirft deshalb die in diesem Frame schon gezeichneten Objekte (ein Frame ohne sie) und laedt dann neu. Am besten gleich am Frame-Anfang aufrufen.
+- **Post-Shader** (`bloom`, `fxaa`, eigene `post.passes`) laedt F5 ebenfalls neu; ein kaputter Post-Shader schaltet nur die Nachbearbeitung ab (Log), F5 versucht es erneut.
+- **Szenen:** Abschnitte heissen `typ` oder `typ name` (Leerzeichen). `SceneFile::load` setzt die Umgebung zurueck; `load(app, name, false)` startet keine Sounds.
+- **Jolt-Physik** ist standardmaessig aus (erster Configure dauert Minuten): `cmake -S . -B build -DENGINE_PHYSICS3D=ON`.
+- **Netz (Arena):** Der Host verwirft Pakete ueber 1200 Byte, mehr als ca. 200 Pakete/s je Peer und Eingaben mit NaN/Inf-Winkeln; Spielernamen werden auf druckbare Zeichen (max. 24) gekuerzt.

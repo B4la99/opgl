@@ -25,6 +25,9 @@ void enetRelease() {
 
 constexpr enet_uint8 kReliableChannel = 0;
 constexpr enet_uint8 kUnreliableChannel = 1;
+// Obergrenzen fuer eingehende Pakete (Schutz vor Speicherflut). Der Server erwartet nur kleine Hello/Input-Pakete.
+constexpr size_t kMaxServerRecv = 4096;
+constexpr size_t kMaxClientRecv = 64 * 1024;
 
 ENetPacket* makePacket(const std::vector<uint8_t>& data, bool reliable) {
     return enet_packet_create(data.data(), data.size(), reliable ? ENET_PACKET_FLAG_RELIABLE : 0);
@@ -53,6 +56,10 @@ public:
                     out.push_back(std::move(e));
                     break;
                 case ENET_EVENT_TYPE_RECEIVE:
+                    if (ev.packet->dataLength > kMaxServerRecv) {
+                        enet_packet_destroy(ev.packet);
+                        break;
+                    }
                     e.type = NetEvent::Type::Receive;
                     e.data.assign(ev.packet->data, ev.packet->data + ev.packet->dataLength);
                     enet_packet_destroy(ev.packet);
@@ -109,6 +116,10 @@ public:
                     out.push_back(std::move(e));
                     break;
                 case ENET_EVENT_TYPE_RECEIVE:
+                    if (ev.packet->dataLength > kMaxClientRecv) {
+                        enet_packet_destroy(ev.packet);
+                        break;
+                    }
                     e.type = NetEvent::Type::Receive;
                     e.data.assign(ev.packet->data, ev.packet->data + ev.packet->dataLength);
                     enet_packet_destroy(ev.packet);

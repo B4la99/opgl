@@ -48,6 +48,7 @@ struct Material {
     bool depthWrite = true;
     bool depthTest = true;
     bool castShadow = true;
+    bool wireframe = false;
 
     glm::vec4 color{1.0f};  // sRGB
     float metallic = 0.0f;

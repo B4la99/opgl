@@ -12,11 +12,12 @@
 #include "core/Config.h"
 #include "core/Ecs.h"
 #include "core/Log.h"
-#include "core/Transform.h"
+#include "core/Math.h"  // Vec3/Mat4, Transform, Strahlen, perspective/lookAt ...
 
 #include "resources/Animator.h"
 #include "resources/AssetFiles.h"
 #include "resources/Model.h"
+#include "resources/Shapes.h"
 
 #include "physics/Collision.h"
 #include "physics3d/Physics3D.h"   // braucht ENGINE_PHYSICS3D=ON (Standard)

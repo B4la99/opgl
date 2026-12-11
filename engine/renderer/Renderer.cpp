@@ -124,6 +124,13 @@ bool Renderer::reloadShaders() {
     if (auto s = Shader::fromAssets(assets_, "hud", err)) hud_ = std::move(s); else { LOG_ERROR("%s", err.c_str()); ok = false; }
     if (auto s = Shader::fromAssets(assets_, "sky", err)) sky_ = std::move(s); else { LOG_ERROR("%s", err.c_str()); ok = false; }
     if (auto s = Shader::fromAssets(assets_, "ui", err)) ui_ = std::move(s); else { LOG_ERROR("%s", err.c_str()); ok = false; }
+    postBright_.reset();  // ensurePostTargets() laedt die Post-Shader im naechsten Frame neu
+    postBlur_.reset();
+    postComposite_.reset();
+    postFxaa_.reset();
+    postCustom_.clear();
+    postCustomFailed_.clear();
+    postBroken_ = false;
     return ok;
 }
 
@@ -479,6 +486,18 @@ void Renderer::applyFrameUniforms(const Shader& s) {
     }
 }
 
+void Renderer::drawShape(Shape shape, const glm::mat4& transform, const Material* material, const Overrides& overrides) {
+    auto it = shapes_.find(shape);
+    if (it == shapes_.end()) it = shapes_.emplace(shape, std::make_unique<GpuMesh>(buildMesh(makeShape(shape)))).first;
+    Item item;
+    item.mesh = it->second.get();
+    item.model = transform;
+    item.material = material;
+    item.ov = overrides;
+    if (shapeIsFlat(shape)) item.cullOverride = static_cast<int>(Material::Cull::None);
+    pushItem(std::move(item));
+}
+
 void Renderer::drawCallback(std::function<void()> fn) {
     Item it;
     it.callback = std::move(fn);
@@ -516,6 +535,7 @@ void Renderer::drawItem(const Item& it) {
         glBlendFunc(GL_SRC_ALPHA, blend == Material::Blend::Add ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
     }
     if (mat->depthTest) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
+    if (mat->wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     glDepthMask(mat->depthWrite && it.blendOverride < 0 ? GL_TRUE : GL_FALSE);
 
     // Objekt
@@ -584,6 +604,7 @@ void Renderer::drawItem(const Item& it) {
     glBindTexture(GL_TEXTURE_2D, shadowActive_ ? shadowTex_ : 0);
 
     it.mesh->draw();
+    if (mat->wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 }
 
 void Renderer::flush() {
@@ -692,6 +713,7 @@ GLuint makeTarget(int w, int h, GLenum internal, GLuint& fbo) {
 }  // namespace
 
 bool Renderer::ensurePostTargets() {
+    if (postBroken_) return false;
     if (!postBright_) {
         std::string err;
         postBright_ = Shader::fromAssets(assets_, "post_bright", err);
@@ -699,9 +721,12 @@ bool Renderer::ensurePostTargets() {
         if (postBlur_) postComposite_ = Shader::fromAssets(assets_, "post_composite", err);
         if (postComposite_) postFxaa_ = Shader::fromAssets(assets_, "post_fxaa", err);
         if (!postFxaa_) {
-            LOG_ERROR("Nachbearbeitung aus: %s", err.c_str());
+            LOG_ERROR("Nachbearbeitung aus (F5 versucht es erneut): %s", err.c_str());
             postBright_.reset();
-            post.enabled = false;
+            postBlur_.reset();
+            postComposite_.reset();
+            postFxaa_.reset();
+            postBroken_ = true;
             return false;
         }
     }
@@ -739,9 +764,9 @@ bool Renderer::ensurePostTargets() {
         }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (!ok) {
-        LOG_ERROR("Nachbearbeitung: Framebuffer unvollstaendig, aus");
+        LOG_ERROR("Nachbearbeitung: Framebuffer unvollstaendig, aus (F5 versucht es erneut)");
         releasePostTargets();
-        post.enabled = false;
+        postBroken_ = true;
         return false;
     }
     return true;
@@ -803,12 +828,17 @@ void Renderer::runPost() {
     for (const std::string& name : post.passes) {
         auto f = postCustom_.find(name);
         if (f == postCustom_.end()) {
+            if (postCustomFailed_.count(name)) continue;
             std::string err;
             auto sh = Shader::fromAssets(assets_, name, err);
-            if (!sh) LOG_ERROR("Post-Pass '%s': %s", name.c_str(), err.c_str());
+            if (!sh) {
+                LOG_ERROR("Post-Pass '%s': %s", name.c_str(), err.c_str());
+                postCustomFailed_.insert(name);
+                continue;
+            }
             f = postCustom_.emplace(name, std::move(sh)).first;
         }
-        if (f->second) custom.push_back(f->second.get());
+        custom.push_back(f->second.get());
     }
     const int stages = static_cast<int>(custom.size()) + (post.fxaa ? 1 : 0);
 
