@@ -8,6 +8,7 @@
 #include "resources/AssetFiles.h"
 #include "resources/Material.h"
 #include "resources/ShaderSource.h"
+#include "resources/SceneData.h"
 #include "resources/Shapes.h"
 #include "core/Math.h"
 
@@ -18,6 +19,7 @@
 #include "Dome.h"
 
 #include <filesystem>
+#include <map>
 #include <fstream>
 
 static std::string g_root;
@@ -611,4 +613,167 @@ TEST(shader_source_expansion) {
         ++count;
     }
     CHECK(count >= 30);
+}
+
+// ---- Szenen: Prefabs, Overrides, Patch, Raster ------------------------------------------------------------
+namespace {
+SceneReader memReader(const std::map<std::string, std::string>& files) {
+    return [&files](const std::string& name, Config& out) {
+        auto it = files.find(name);
+        if (it == files.end()) return false;
+        return mergeSceneLayers({it->second}, out);
+    };
+}
+const SceneNode* nodeAt(const SceneData& d, const std::string& path) {
+    for (const SceneNode& n : d.nodes)
+        if (n.path == path) return &n;
+    return nullptr;
+}
+}  // namespace
+
+TEST(scene_instance_nesting_and_transform) {
+    std::map<std::string, std::string> f;
+    f["cube"] = "[box b]\nsize = 2,2,2\npos = 0,1,0\n";
+    f["house"] = "[instance left]\nscene = cube\npos = -3,0,0\n[instance right]\nscene = cube\npos = 3,0,0\n";
+    f["city"] = "[camera]\npos = 1,2,3\n[instance h]\nscene = house\npos = 10,0,0\nyaw = 90\n";
+    SceneData d;
+    std::string err;
+    CHECK(resolveScene(memReader(f), "city", d, err));
+    CHECK(d.nodes.size() == 2);
+    CHECK(d.global("camera") != nullptr);
+    const SceneNode* l = nodeAt(d, "h/left/b");
+    const SceneNode* r = nodeAt(d, "h/right/b");
+    CHECK(l && r);
+    if (l && r) {
+        // yaw 90: lokales -x wird zu +z (Rechtssystem, Drehung um y)
+        const glm::vec3 pl = glm::vec3(l->world[3]), pr = glm::vec3(r->world[3]);
+        CHECK_NEAR(pl.x, 10.0, 1e-4);
+        CHECK_NEAR(pl.y, 1.0, 1e-4);
+        CHECK_NEAR(pl.z, 3.0, 1e-4);
+        CHECK_NEAR(pr.z, -3.0, 1e-4);
+        CHECK_NEAR(glm::length(glm::vec3(l->world[0])), 2.0, 1e-4);  // Groesse bleibt 2
+    }
+}
+
+TEST(scene_overrides_and_remove) {
+    std::map<std::string, std::string> f;
+    f["cube"] = "[box b]\ncolor = 1,0,0\n[box c]\ncolor = 0,1,0\n";
+    f["house"] = "[instance w]\nscene = cube\nb.color = 0,0,1\nc.remove = true\n";
+    f["city"] = "[instance h1]\nscene = house\n[instance h2]\nscene = house\nw/b.color = 9,9,9\nw/c.remove = false\n[instance h3]\nscene = house\nw.pos = 0,5,0\n";
+    SceneData d;
+    std::string err;
+    CHECK(resolveScene(memReader(f), "city", d, err));
+    const SceneNode* a = nodeAt(d, "h1/w/b");
+    const SceneNode* b = nodeAt(d, "h2/w/b");
+    CHECK(a && b);
+    if (a) CHECK(a->params.getString("color") == "0,0,1");      // innerer Override aus house
+    if (b) CHECK(b->params.getString("color") == "9,9,9");      // aeusserer gewinnt
+    CHECK(nodeAt(d, "h1/w/c") == nullptr);                       // remove im house
+    CHECK(nodeAt(d, "h2/w/c") != nullptr);                       // aussen wieder eingeschaltet
+    const SceneNode* c = nodeAt(d, "h3/w/b");
+    CHECK(c && std::abs(c->world[3].y - 5.0f) < 1e-4);            // Instanz selbst per Override verschoben
+    f["city"] += "[instance bad]\nscene = house\nnix.color = 1\n";
+    CHECK(resolveScene(memReader(f), "city", d, err));
+    CHECK(!d.warnings.empty());  // Override ohne Ziel meldet eine Warnung
+}
+
+TEST(scene_cycles_and_limits) {
+    std::map<std::string, std::string> f;
+    f["a"] = "[instance x]\nscene = b\n";
+    f["b"] = "[instance y]\nscene = a\n";
+    SceneData d;
+    std::string err;
+    CHECK(!resolveScene(memReader(f), "a", d, err));
+    CHECK(err.find("Zyklus") != std::string::npos);
+    CHECK(!resolveScene(memReader(f), "nix", d, err));
+    f["big"] = "[instance x]\nscene = a\nrepeat = 1000, 1000, 1\n";
+    f["a"] = "[box q]\n";
+    CHECK(!resolveScene(memReader(f), "big", d, err));
+    // Tiefe: Kette s0 -> s1 -> ... -> s12
+    std::map<std::string, std::string> chain;
+    for (int i = 0; i < 12; ++i) chain["s" + std::to_string(i)] = "[instance n]\nscene = s" + std::to_string(i + 1) + "\n";
+    chain["s12"] = "[box z]\n";
+    CHECK(!resolveScene(memReader(chain), "s0", d, err));
+    CHECK(err.find("tief") != std::string::npos);
+    // fehlende Kind-Szene: nur Warnung
+    f["w"] = "[instance m]\nscene = gibtsnicht\n[box ok]\n";
+    CHECK(resolveScene(memReader(f), "w", d, err));
+    CHECK(d.nodes.size() == 1 && d.warnings.size() == 1);
+}
+
+TEST(scene_repeat_jitter_seed_pick) {
+    std::map<std::string, std::string> f;
+    f["cube"] = "[box b]\n";
+    f["red"] = "[box b]\ncolor = 1,0,0\n";
+    f["row"] = "[instance r]\nscene = cube\nrepeat = 4, 1, 2\nspacing = 2, 0, 3\njitter = 0.5, 0, 0.5\nseed = 5\n";
+    SceneData d1, d2;
+    std::string err;
+    CHECK(resolveScene(memReader(f), "row", d1, err) && resolveScene(memReader(f), "row", d2, err));
+    CHECK(d1.nodes.size() == 8);
+    bool same = d1.nodes.size() == d2.nodes.size();
+    for (size_t i = 0; same && i < d1.nodes.size(); ++i) same = d1.nodes[i].world == d2.nodes[i].world;
+    CHECK(same);  // reproduzierbar
+    // ohne jitter: exaktes Raster, mit jitter im Rahmen
+    for (size_t i = 0; i < d1.nodes.size(); ++i) {
+        const int ix = static_cast<int>(i) % 4, iz = static_cast<int>(i) / 4;
+        CHECK(std::abs(d1.nodes[i].world[3].x - 2.0f * ix) <= 0.5f + 1e-4f);
+        CHECK(std::abs(d1.nodes[i].world[3].z - 3.0f * iz) <= 0.5f + 1e-4f);
+    }
+    f["mix"] = "[instance m]\nscene = cube, red\nrepeat = 40\nspacing = 1, 0, 0\n";
+    SceneData d3;
+    CHECK(resolveScene(memReader(f), "mix", d3, err));
+    int reds = 0;
+    for (const SceneNode& n : d3.nodes) reds += n.params.has("color") ? 1 : 0;
+    CHECK(reds > 5 && reds < 35);  // beide Varianten kommen vor
+    f["seed2"] = "[instance r]\nscene = cube\nrepeat = 4, 1, 2\nspacing = 2, 0, 3\njitter = 0.5, 0, 0.5\nseed = 6\n";
+    SceneData d4;
+    CHECK(resolveScene(memReader(f), "seed2", d4, err));
+    CHECK(!(d4.nodes[1].world == d1.nodes[1].world));  // anderer seed -> andere Streuung
+}
+
+TEST(scene_patch_layers) {
+    const std::string base = "[box wand]\ncolor = 1,0,0\nsize = 1,2,3\n[box tuer]\ncolor = 0,0,1\n[light l]\nintensity = 5\n";
+    const std::string patch = "[scene]\nmode = patch\n[box wand]\ncolor = 0,1,0\n[box tuer]\nremove = true\n[box neu]\nsize = 9\n";
+    Config c;
+    CHECK(mergeSceneLayers({base, patch}, c));
+    CHECK(c.getString("box wand", "color", "") == "0,1,0");   // ersetzt
+    CHECK(c.getString("box wand", "size", "") == "1,2,3");    // bleibt
+    CHECK(c.find("box tuer") == nullptr);                      // entfernt
+    CHECK(c.find("box neu") != nullptr && c.find("light l") != nullptr);
+    CHECK(c.find("scene") == nullptr);
+    // ohne mode = patch ersetzt die Datei komplett
+    CHECK(mergeSceneLayers({base, "[box x]\n"}, c));
+    CHECK(c.find("box wand") == nullptr && c.find("box x") != nullptr);
+    CHECK(!mergeSceneLayers({}, c));
+}
+
+TEST(scene_bake_roundtrip_and_shipped) {
+    AssetFiles assets = projectAssets();
+    SceneData d;
+    std::string err;
+    CHECK(resolveScene(sceneReaderFor(assets), "stadt", d, err));
+    CHECK(err.empty());
+    CHECK(d.warnings.empty());
+    CHECK(d.nodes.size() > 60);  // 12 Haeuser * (4 Waende + Tuer + Dach + Licht) + Rathaus + Boden
+    // Backen und wieder laden: gleiche Knoten, gleiche Matrizen
+    const std::string baked = sceneToText(d);
+    std::map<std::string, std::string> f;
+    f["baked"] = baked;
+    SceneData d2;
+    CHECK(resolveScene(memReader(f), "baked", d2, err));
+    CHECK(d2.nodes.size() == d.nodes.size());
+    bool ok = d2.nodes.size() == d.nodes.size();
+    for (size_t i = 0; ok && i < d.nodes.size(); ++i) {
+        if (d.nodes[i].type == "light") continue;
+        for (int c = 0; c < 4; ++c)
+            for (int r = 0; r < 4; ++r) ok = ok && std::abs(d.nodes[i].world[c][r] - d2.nodes[i].world[c][r]) < 1e-3f;
+    }
+    CHECK(ok);
+    // alle ausgelieferten Szenen lassen sich aufloesen
+    for (const std::string& file : assets.list("scenes", ".scene")) {
+        std::string name = file.substr(file.rfind('/') + 1);
+        name = name.substr(0, name.size() - 6);
+        SceneData sd;
+        CHECK(resolveScene(sceneReaderFor(assets), name, sd, err));
+    }
 }

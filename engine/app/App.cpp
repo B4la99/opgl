@@ -114,6 +114,11 @@ void App::box(const glm::vec3& center, const glm::vec3& size, const std::string&
     renderer_->drawBox(center, size, color, tex, uvScale, material.empty() ? nullptr : resources_->material(material));
 }
 
+void App::box(const glm::mat4& transform, const std::string& texture, const glm::vec3& color, float uvScale, const std::string& material) {
+    const Texture* tex = texture.empty() ? nullptr : &resources_->texture(texture, true);
+    renderer_->drawBox(transform, color, tex, uvScale, material.empty() ? nullptr : resources_->material(material));
+}
+
 void App::shape(Shape s, const glm::mat4& transform, const std::string& material, const glm::vec3& color, const std::string& texture) {
     DrawOverrides ov;
     ov.color = glm::vec4(glm::pow(color, glm::vec3(2.2f)), 1.0f);
@@ -127,12 +132,15 @@ void App::sphere(const glm::vec3& center, float diameter, const std::string& mat
 
 void App::model(const std::string& file, const glm::vec3& pos, float yaw, const std::string& clip, float scale, int id,
                 const std::string& material) {
-    Resources::GpuModel* m = resources_->model(file);
-    if (!m) return;
     glm::mat4 t = glm::translate(glm::mat4(1.0f), pos);
     t = glm::rotate(t, yaw, glm::vec3(0, 1, 0));
     t = glm::scale(t, glm::vec3(scale));
+    model(file, t, clip, id, material);
+}
 
+void App::model(const std::string& file, const glm::mat4& t, const std::string& clip, int id, const std::string& material) {
+    Resources::GpuModel* m = resources_->model(file);
+    if (!m) return;
     const std::vector<glm::mat4>* joints = nullptr;
     const int clipIndex = clip.empty() ? -1 : m->data.findClip(clip);
     if (clipIndex >= 0 && m->data.skinned()) {

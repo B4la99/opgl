@@ -51,9 +51,44 @@ Abschnitte heissen `typ` oder `typ name` (mit Leerzeichen).
 | `[light name]` | `type` (directional/point/spot), `color`, `intensity`, `pos`, `dir`, `range`, `inner`, `outer`, `shadow` |
 | `[box name]` | `pos`, `size`, `texture`, `color`, `uv`, `material` |
 | `[sphere name]` | `pos`, `diameter`, `material`, `color` |
+| `[shape name]` | `shape` (cube/sphere/cylinder/cone/pyramid/capsule/torus/plane/quad/triangle), `pos`, `size`, `texture`, `color`, `material` |
 | `[model name]` | `file`, `pos`, `yaw` (Grad), `scale`, `clip`, `material` |
+| `[instance name]` | `scene` (Prefab), `pos`, `yaw/pitch/roll`, `scale`, `repeat`, `spacing`, `jitter`, `jitter_yaw`, `seed`, `<element>.<key>` (Override) |
 | `[particles name]` | `effect`, `pos` |
 | `[sound name]` | `file`, `pos`, `volume` |
+
+Jedes Objekt nimmt zusaetzlich `yaw`, `pitch`, `roll` (Grad) oder `matrix = 16 Zahlen`. Licht, Partikel und Sound folgen der Instanz-Transformation.
+
+### Prefabs: Szenen in Szenen
+
+Eine Szene kann andere Szenen einsetzen. Nichts wird kopiert oder neu erzeugt: beim Laden wird in einer flachen Liste aufgeloest (Eltern-Matrix mal Kind-Matrix).
+
+```ini
+; wuerfel.scene      [box block]  size = 1,1,1
+; haus.scene
+[instance wand_links]
+scene = wuerfel
+pos = -2, 0, 0
+scale = 0.4, 3, 4
+; stadt.scene
+[instance viertel]
+scene = haus
+repeat = 4, 1, 3        ; Raster aus 12 Kopien
+spacing = 12, 0, 12
+jitter = 0.8, 0, 0.8    ; zufaellig, aber mit seed reproduzierbar
+jitter_yaw = 15
+dach.color = 0.2, 0.35, 0.7   ; Override: Element "dach" aus haus.scene
+wand_links/block.color = 1, 0, 0   ; tiefer: Element der Instanz der Instanz
+tuer.remove = true            ; Element weglassen
+```
+
+- Adresse eines Elements = Name hinter dem Typ (`[shape dach]` -> `dach`), kein `.` oder `/` im Namen. Verschachtelt mit `/`.
+- Aeussere Overrides gewinnen gegen innere. Overrides ohne Ziel erzeugen eine Warnung im Log.
+- `scene = a, b, c` waehlt pro Kopie zufaellig (reproduzierbar). Zyklen (A setzt B setzt A) und Tiefe > 8 sind Fehler mit Meldung.
+- `env`, `post`, `camera` zaehlen nur in der Wurzelszene.
+- **Pack-Patch:** eine Pack-Datei mit `[scene]` + `mode = patch` ersetzt die darunterliegende Szene nicht, sondern mischt sich ein: gleicher Abschnittsname -> Schluessel ersetzt/ergaenzt, `remove = true` -> Abschnitt weg, neue Abschnitte werden angehaengt. Ohne `mode = patch` ersetzt die Datei alles (wie bisher).
+- Code: `resolveScene(sceneReaderFor(assets), "stadt", data, err)` (ohne OpenGL), `sceneToText(data)` backt alles zu einer flachen Szene (`matrix = ...`).
+- Ein Editor ist nicht noetig: alles ist Text. Ein Editor kann spaeter dieselben Dateien lesen und schreiben.
 
 ## `particles/<name>.part`
 

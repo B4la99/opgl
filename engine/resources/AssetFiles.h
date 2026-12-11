@@ -25,6 +25,8 @@ public:
     bool resolve(const std::string& name, std::filesystem::path& out) const;
     bool readBytes(const std::string& name, std::vector<uint8_t>& out) const;
     bool readText(const std::string& name, std::string& out) const;
+    // Alle Schichten einer Datei, niedrigste Prioritaet zuerst (fuer Patches, die Dateien zusammenfuehren statt ersetzen)
+    std::vector<std::string> readTextLayers(const std::string& name) const;
 
     // Dateien in einem Unterordner ueber alle Packs (ohne Duplikate), z.B. list("maps", ".map")
     std::vector<std::string> list(const std::string& dir, const std::string& extension = "") const;

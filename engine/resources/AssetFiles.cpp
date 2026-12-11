@@ -91,6 +91,24 @@ bool AssetFiles::readText(const std::string& name, std::string& out) const {
     return true;
 }
 
+std::vector<std::string> AssetFiles::readTextLayers(const std::string& name) const {
+    std::vector<std::string> out;
+    if (!safeName(name)) return out;
+    std::error_code ec;
+    for (const fs::path& root : roots_) {
+        const fs::path candidate = root / fs::path(name);
+        if (!fs::is_regular_file(candidate, ec)) continue;
+        std::ifstream f(candidate, std::ios::binary);
+        if (!f) continue;
+        std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB &&
+            static_cast<unsigned char>(text[2]) == 0xBF)
+            text.erase(0, 3);
+        out.push_back(std::move(text));
+    }
+    return out;
+}
+
 std::vector<std::string> AssetFiles::list(const std::string& dir, const std::string& extension) const {
     std::set<std::string> found;
     if (!safeName(dir)) return {};

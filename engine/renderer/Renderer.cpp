@@ -204,6 +204,18 @@ void Renderer::drawBox(const glm::vec3& center, const glm::vec3& size, const glm
     pushItem(std::move(it));
 }
 
+void Renderer::drawBox(const glm::mat4& transform, const glm::vec3& color, const Texture* texture, float uvScale, const Material* material) {
+    Item it;
+    it.mesh = &cube_;
+    it.model = transform;
+    it.material = material;
+    it.ov.color = glm::vec4(toLinear(color), 1.0f);
+    it.ov.albedo = texture;
+    it.ov.uvScale = uvScale;
+    it.ov.triplanar = true;
+    pushItem(std::move(it));
+}
+
 void Renderer::drawSphere(const glm::vec3& center, float diameter, const Material* material, const glm::vec3& color) {
     Item it;
     it.mesh = &sphere_;

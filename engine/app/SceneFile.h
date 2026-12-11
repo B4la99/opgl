@@ -8,7 +8,10 @@
 //   Jeder Abschnitt heisst "typ" oder "typ name" (Leerzeichen!); [boxes] ist kein Typ box.
 //   [box name]                 pos, size, texture, color, uv, material
 //   [sphere name]              pos, diameter, material, color
+//   [shape name]               shape = cube|sphere|cylinder|cone|pyramid|capsule|torus|plane|quad|triangle, pos, size, texture, color, material
 //   [model name]               file, pos, yaw (Grad), scale, clip, material
+//   Alle Objekte: pos, yaw/pitch/roll (Grad), oder matrix = 16 Zahlen.
+//   [instance name]            scene = andere_szene  -> Prefabs, Overrides, Raster: siehe resources/SceneData.h und docs/FORMATE.md
 //   [particles name]           effect (particles/<effect>.part), pos
 //   [sound name]               file, pos, volume      (nur beim Laden gestartet, 3D wenn pos gesetzt)
 //
@@ -16,6 +19,7 @@
 
 #include "app/App.h"
 #include "core/Config.h"
+#include "resources/SceneData.h"
 #include "core/Particles.h"
 
 #include <memory>
@@ -30,11 +34,14 @@ public:
     // Zeichnet alle Objekte und aktualisiert Partikel (Zeit = app.dt()).
     void draw(App& app);
 
-    int objectCount() const { return static_cast<int>(config_.sections().size()); }
-    const Config& config() const { return config_; }
+    int objectCount() const { return static_cast<int>(data_.nodes.size()); }
+    const SceneData& data() const { return data_; }  // aufgeloeste, flache Knotenliste
+    std::string error() const { return error_; }
+    std::vector<std::string> warnings() const { return data_.warnings; }
     std::vector<std::unique_ptr<ParticleSystem>>& particles() { return particles_; }
 
 private:
-    Config config_;
+    SceneData data_;
+    std::string error_;
     std::vector<std::unique_ptr<ParticleSystem>> particles_;
 };

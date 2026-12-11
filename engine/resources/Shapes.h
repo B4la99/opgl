@@ -5,10 +5,13 @@
 
 #include "resources/Model.h"
 
+#include <string>
+
 enum class Shape { Cube, Sphere, Cylinder, Cone, Pyramid, Capsule, Torus, Plane, Quad, Triangle };
 
 MeshData makeShape(Shape shape, int detail = 32);  // detail = Segmente rund herum
 MeshData makeUnitCube();
 MeshData makeUnitSphere(int segments = 32, int rings = 16);
 const char* shapeName(Shape shape);
+bool shapeFromName(const std::string& name, Shape& out);  // "cone" -> Shape::Cone
 inline bool shapeIsFlat(Shape s) { return s == Shape::Plane || s == Shape::Quad || s == Shape::Triangle; }

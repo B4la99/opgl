@@ -65,6 +65,9 @@ public:
     // material = Name aus materials/ ("" = default). texture = Name aus textures/ ("" = die des Materials).
     void box(const glm::vec3& center, const glm::vec3& size, const std::string& texture = "",
              const glm::vec3& color = glm::vec3(1.0f), float uvScale = 1.0f, const std::string& material = "");
+    // Gedrehte/skalierte Box: Einheitswuerfel * transform (z.B. Transform::at(p).yaw(a).size(2, 1, 4)).
+    void box(const glm::mat4& transform, const std::string& texture = "", const glm::vec3& color = glm::vec3(1.0f), float uvScale = 1.0f,
+             const std::string& material = "");
     // Beliebige Form (Shape::Cone, Torus, Triangle ...) mit Transform (oder jeder glm::mat4). Alle Formen sind 1 gross: size() bestimmt das Mass.
     //   app.shape(Shape::Cone, Transform::at({0, 1, 0}).yaw(app.time()).size(1, 2, 1), "toon", {1, 0.5f, 0});
     void shape(Shape shape, const glm::mat4& transform, const std::string& material = "", const glm::vec3& color = glm::vec3(1.0f),
@@ -73,6 +76,9 @@ public:
     // Modell aus models/. yaw in Radiant. clip = Animationsname ("" = keine). id trennt mehrere Instanzen.
     void model(const std::string& file, const glm::vec3& pos, float yaw = 0.0f, const std::string& clip = "",
                float scale = 1.0f, int id = 0, const std::string& material = "");
+    // Wie model(), aber mit voller Matrix (Position, Drehung, Groesse).
+    void model(const std::string& file, const glm::mat4& transform, const std::string& clip = "", int id = 0,
+               const std::string& material = "");
     void line(const glm::vec3& a, const glm::vec3& b, const glm::vec3& color = glm::vec3(1.0f), float thickness = 0.05f);
 
     // ---- abfragen ----

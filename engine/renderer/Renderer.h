@@ -94,6 +94,8 @@ public:
     // Material = nullptr: "default". Die Form ist ein Einheitswuerfel (Mitte, Groesse).
     void drawBox(const glm::vec3& center, const glm::vec3& size, const glm::vec3& color, const Texture* texture, float uvScale,
                  const Material* material = nullptr);
+    // Beliebig gedrehte/skalierte Box (Einheitswuerfel * transform), sonst wie drawBox
+    void drawBox(const glm::mat4& transform, const glm::vec3& color, const Texture* texture, float uvScale, const Material* material);
     void drawSphere(const glm::vec3& center, float diameter, const Material* material, const glm::vec3& color = glm::vec3(1.0f));
     // Eigenes Mesh mit eigenem Material.
     void drawMesh(const GpuMesh& mesh, const glm::mat4& transform, const Material* material, const Overrides& overrides = {},

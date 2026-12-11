@@ -139,6 +139,15 @@ const char* shapeName(Shape s) {
     return "?";
 }
 
+bool shapeFromName(const std::string& name, Shape& out) {
+    for (int i = 0; i <= static_cast<int>(Shape::Triangle); ++i)
+        if (name == shapeName(static_cast<Shape>(i))) {
+            out = static_cast<Shape>(i);
+            return true;
+        }
+    return false;
+}
+
 MeshData makeShape(Shape shape, int detail) {
     const int seg = std::max(detail, 3);
     MeshData m;
