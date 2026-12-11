@@ -6,6 +6,8 @@
 
 #include <glm/gtc/constants.hpp>
 
+#include <cstdlib>
+
 bool SceneFile::load(App& app, const std::string& name, bool startSounds) {
     particles_.clear();
     error_.clear();
@@ -43,6 +45,23 @@ bool SceneFile::load(App& app, const std::string& name, bool startSounds) {
         p.bloomStrength = s->getFloat("bloom_strength", p.bloomStrength);
         p.vignette = s->getFloat("vignette", p.vignette);
         p.fxaa = s->getBool("fxaa", p.fxaa);
+        // passes = post_pixel, post_grayscale   param_size = 4  (-> u_size)
+        if (s->has("passes")) {
+            p.passes.clear();
+            std::string list = s->getString("passes");
+            for (size_t a = 0; a < list.size();) {
+                size_t c = list.find(',', a);
+                if (c == std::string::npos) c = list.size();
+                std::string n = list.substr(a, c - a);
+                const size_t b = n.find_first_not_of(" \t"), e = n.find_last_not_of(" \t");
+                n = b == std::string::npos ? std::string() : n.substr(b, e - b + 1);
+                if (!n.empty()) p.passes.push_back(n);
+                a = c + 1;
+            }
+        }
+        p.params.clear();
+        for (const auto& kv : s->entries)
+            if (kv.first.rfind("param_", 0) == 0) p.params.push_back({kv.first.substr(6), glm::vec4(std::strtof(kv.second.c_str(), nullptr), 0, 0, 0), 1});
     }
     if (const Config::Section* s = data_.global("camera")) {
         app.camera.pos = s->getVec3("pos", app.camera.pos);

@@ -25,6 +25,17 @@ public:
     float mouseDX() const { return mouseDX_; }
     float mouseDY() const { return mouseDY_; }
     float wheel() const { return wheel_; }
+
+    // Gamepad (das erste angeschlossene; wird automatisch geoeffnet). Achsen -1..1 (Sticks) bzw. 0..1 (Trigger), Totzone eingerechnet.
+    bool padConnected() const { return pad_ != nullptr; }
+    bool padDown(SDL_GamepadButton b) const { return b >= 0 && b < SDL_GAMEPAD_BUTTON_COUNT && padDown_[b]; }
+    bool padPressed(SDL_GamepadButton b) const { return b >= 0 && b < SDL_GAMEPAD_BUTTON_COUNT && padPressed_[b]; }
+    float padAxis(SDL_GamepadAxis a) const;
+    float padDeadzone = 0.2f;
+    Input() = default;
+    Input(const Input&) = delete;
+    Input& operator=(const Input&) = delete;
+    ~Input();
     bool quitRequested() const { return quit_; }
 
 private:
@@ -41,5 +52,9 @@ private:
     float mouseDX_ = 0.0f;
     float mouseDY_ = 0.0f;
     float wheel_ = 0.0f;
+    SDL_Gamepad* pad_ = nullptr;
+    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> padDown_{};
+    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> padPressed_{};
+    std::array<float, SDL_GAMEPAD_AXIS_COUNT> padAxis_{};
     bool quit_ = false;
 };

@@ -37,6 +37,8 @@ Mitgeliefert: `default`, `unlit`, `metal`, `glass`, `toon`, `crate`, `normals`, 
 GLSL 330 core. `#include "datei.glsl"` (relativ zu `shaders/`, Zeile beginnt mit `#include`). Eine `.vert`, die nur
 `#include "pbr.vert"` enthaelt, uebernimmt den Standard-Vertex-Shader. Vom Renderer gesetzte Uniforms (u. a.): `uModel`, `uViewProj`,
 `uNormalMat`, `uColor`, `uCamPos`, `uTonemap`, Lichter `uLight*[i]`, Texturen `u_albedo/u_normal/u_orm/u_emissive`.
+Ready-made Post-Pass `post_pixel` (Pixel-Look): `passes = post_pixel` und `param_size`, `param_levels`, `param_dither`, `param_outline` im `[post]` einer Szene (Beispiel `scenes/stadt_pixel.scene`).
+
 Post-Shader (`renderer.post.passes`): `.vert` = `#include "fullscreen.vert"`, Uniforms `uTex`, `uTexel`, `uTime`, eigene `u_<name>`.
 
 ## `scenes/<name>.scene`

@@ -19,6 +19,9 @@ public:
     GpuMesh& operator=(GpuMesh&& other) noexcept;
 
     void draw() const;
+    // Umkugel (lokal) fuer Culling; Radius 0 = unbekannt (nie wegschneiden)
+    glm::vec3 boundsCenter() const { return boundsCenter_; }
+    float boundsRadius() const { return boundsRadius_; }
 
 private:
     void release();
@@ -27,6 +30,8 @@ private:
     GLuint vbo_ = 0;
     GLuint ebo_ = 0;
     GLsizei count_ = 0;
+    glm::vec3 boundsCenter_{0.0f};
+    float boundsRadius_ = 0.0f;
 };
 
 // Quadrat (0..1) in der XY-Ebene, fuer HUD-Rechtecke

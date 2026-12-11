@@ -1,4 +1,5 @@
 #include "renderer/Renderer.h"
+#include "core/Math.h"
 
 #include "core/Log.h"
 
@@ -637,11 +638,24 @@ void Renderer::flush() {
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     std::vector<const Item*> opaque, blended;
+    stats_ = Stats{};
+    const math::Frustum frustum = math::Frustum::fromViewProj(viewProj_);
     for (const Item& it : items_) {
         if (it.callback) {
             opaque.push_back(&it);
             continue;
         }
+        ++stats_.items;
+        // Culling: Umkugel des Meshes (nicht bei Skinning - animierte Gelenke koennen ueber die Bounds hinausragen)
+        if (cullingEnabled && it.mesh && it.joints.empty() && it.mesh->boundsRadius() > 0.0f) {
+            const glm::vec3 c = glm::vec3(it.model * glm::vec4(it.mesh->boundsCenter(), 1.0f));
+            const float sx = glm::length(glm::vec3(it.model[0])), sy = glm::length(glm::vec3(it.model[1])), sz = glm::length(glm::vec3(it.model[2]));
+            if (!frustum.sphereVisible(c, it.mesh->boundsRadius() * std::max(sx, std::max(sy, sz)))) {
+                ++stats_.culled;
+                continue;
+            }
+        }
+        ++stats_.drawn;
         const Material* mat = it.material ? it.material : resources_->material("default");
         if (!mat) mat = &defaultMaterial_;
         const bool blend = it.blendOverride >= 0 ? it.blendOverride != 0 : mat->blend != Material::Blend::Off;

@@ -13,6 +13,7 @@
 //   - GUI zeichnest du selbst ueber app.renderer() (beginHud/hudRect/endHud) oder ein eigenes Modul.
 // frame() endet nur, wenn das Fenster geschlossen wird.
 
+#include "core/FileWatcher.h"
 #include "core/Math.h"
 #include "renderer/Renderer.h"
 #include "renderer/Resources.h"
@@ -85,6 +86,17 @@ public:
     bool down(const std::string& action) const { return actions.down(input_, action); }
     bool pressed(const std::string& action) const { return actions.pressed(input_, action); }
     void reload();
+    // Hot-Reload: beobachtet assets/ und packs/ (alle 0,4 s). Aenderung -> pollReload() laedt Ressourcen neu und liefert true
+    // (dann Szene/Daten, die du selbst aus Dateien gebaut hast, neu laden). Typisch: if (app.pollReload()) scene.load(app, "level");
+    void watchAssets(bool on);
+    bool pollReload();
+    void assetsSynced() { watcher_.sync(); }  // nach eigenem Schreiben von Asset-Dateien aufrufen, damit es nicht als Aenderung zaehlt
+    // Debug: FPS, Frame-Zeit und Zeichenaufrufe im Fenstertitel (aktualisiert 2x pro Sekunde)
+    bool debugTitle = false;
+    // Debug-Zeichnen (Linien, immer sichtbar waehrend des Frames)
+    void debugBox(const glm::vec3& mn, const glm::vec3& mx, const glm::vec3& color = glm::vec3(1, 1, 0));
+    void debugBox(const glm::mat4& transform, const glm::vec3& color = glm::vec3(1, 1, 0));  // Einheitswuerfel * transform
+    void debugAxes(const glm::mat4& transform, float length = 1.0f);                           // x rot, y gruen, z blau
     void screenshot(const std::string& path);  // aktuelles Bild als .ppm speichern  // Texturen, Modelle, Shader und input.ini neu laden
     // Kamera-Matrizen und Maus-Strahl (aus camera + Fenstergroesse). Fuer Picking, Zielen, Platzieren.
     Mat4 view() const;
@@ -118,6 +130,10 @@ private:
     std::unique_ptr<Ui> ui_;
     std::unique_ptr<Audio> audio_;
     Input input_;
+    FileWatcher watcher_;
+    bool watching_ = false;
+    double nextPoll_ = 0.0, nextTitle_ = 0.0;
+    std::string baseTitle_;
     struct Anim {
         std::unique_ptr<AnimPlayer> player;
         std::string clip;

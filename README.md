@@ -15,6 +15,13 @@ Ein Include für alles: `#include "Engine.h"` (oder nur die Einzel-Header).
 CMake: je Modul ein Target (`engine_core`, `engine_window`, …). `engine` linkt alle. Nur das Nötige linken geht auch,
 z. B. ein Server nur `engine_core engine_resources engine_net`.
 
+## Werkzeuge im Alltag
+
+- **Hot-Reload:** `app.watchAssets(true)` und im Loop `if (app.pollReload()) { /* eigene Daten neu laden */ }`. Datei speichern genuegt.
+- **Debug:** `app.debugTitle = true` (FPS, Zeichenaufrufe, weggeschnittene Objekte im Titel), `app.debugBox(...)`, `app.debugAxes(...)`.
+- **Culling:** automatisch (`renderer.cullingEnabled`), Schatten-Pass zeichnet weiter alles.
+- **Gamepad:** in `config/input.ini` z.B. `jump = Space, Pad A`, `left = A, Pad LeftX-`; analog per `app.actions.value(app.input(), "right")`.
+
 ## Kurzform in 10 Zeilen
 ```cpp
 #include "Engine.h"

@@ -13,8 +13,10 @@ int main(int argc, char** argv) {
         SceneFile scene;
         scene.load(app, name);
         FlyCamera fly;
+        if (!shot) app.watchAssets(true);  // Datei speichern -> Szene, Shader, Materialien laden sich selbst neu
         while (app.frame()) {
             if (app.pressed("quit")) break;
+            if (app.pollReload()) scene.load(app, name, false);
             if (app.pressed("reload")) {
                 app.reload();
                 scene.load(app, name);

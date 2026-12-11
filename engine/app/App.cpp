@@ -26,6 +26,7 @@ App::App(const AppOptions& o) {
     assets_.mount(root / "assets" / "base");
     assets_.mountPacks(root / "packs");
 
+    baseTitle_ = o.title;
     window_ = std::make_unique<Window>(o.title, o.width, o.height, o.vsync);
     resources_ = std::make_unique<Resources>(assets_);
     renderer_ = std::make_unique<Renderer>(assets_, resources_.get());
@@ -68,6 +69,42 @@ void App::reload() {
     loadActions();
 }
 
+void App::watchAssets(bool on) {
+    watching_ = on;
+    watcher_.clear();
+    if (!on) return;
+    for (const auto& r : assets_.roots()) watcher_.add(r);
+    watcher_.poll();  // Grundzustand
+}
+
+bool App::pollReload() {
+    if (!watching_ || time_ < nextPoll_) return false;
+    nextPoll_ = time_ + 0.4;
+    if (!watcher_.poll()) return false;
+    LOG_INFO("Assets geaendert - lade neu");
+    reload();
+    return true;
+}
+
+void App::debugBox(const glm::vec3& mn, const glm::vec3& mx, const glm::vec3& color) {
+    debugBox(glm::translate(glm::mat4(1.0f), (mn + mx) * 0.5f) * glm::scale(glm::mat4(1.0f), mx - mn), color);
+}
+
+void App::debugBox(const glm::mat4& t, const glm::vec3& color) {
+    glm::vec3 c[8];
+    for (int i = 0; i < 8; ++i) c[i] = glm::vec3(t * glm::vec4((i & 1) ? 0.5f : -0.5f, (i & 2) ? 0.5f : -0.5f, (i & 4) ? 0.5f : -0.5f, 1.0f));
+    for (int i = 0; i < 8; ++i)
+        for (int bit = 1; bit <= 4; bit <<= 1)
+            if (!(i & bit)) renderer_->drawLine(c[i], c[i | bit], color, 0.03f);
+}
+
+void App::debugAxes(const glm::mat4& t, float length) {
+    const glm::vec3 o(t[3]);
+    renderer_->drawLine(o, o + glm::vec3(t[0]) * length, {1, 0.2f, 0.2f}, 0.05f);
+    renderer_->drawLine(o, o + glm::vec3(t[1]) * length, {0.3f, 1, 0.3f}, 0.05f);
+    renderer_->drawLine(o, o + glm::vec3(t[2]) * length, {0.3f, 0.5f, 1}, 0.05f);
+}
+
 bool App::frame() {
     if (inFrame_) {
         renderer_->flush();
@@ -86,6 +123,14 @@ bool App::frame() {
     time_ += static_cast<double>(dt_);
 
     window_->pixelSize(w_, h_);
+    if (debugTitle && time_ >= nextTitle_) {
+        nextTitle_ = time_ + 0.5;
+        if (baseTitle_.empty()) baseTitle_ = "Engine";
+        const Renderer::Stats& st = renderer_->stats();
+        char buf[160];
+        std::snprintf(buf, sizeof buf, " | %.0f FPS  %.1f ms | %d gezeichnet, %d weggeschnitten", dt_ > 0 ? 1.0f / dt_ : 0.0f, dt_ * 1000.0f, st.drawn, st.culled);
+        window_->setTitle(baseTitle_ + buf);
+    }
     renderer_->setTime(static_cast<float>(time_));
     renderer_->beginFrame(w_, h_, sky);
     const glm::vec3 look(std::cos(camera.pitch) * std::sin(camera.yaw), std::sin(camera.pitch),

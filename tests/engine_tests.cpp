@@ -8,7 +8,9 @@
 #include "resources/AssetFiles.h"
 #include "resources/Material.h"
 #include "resources/ShaderSource.h"
+#include "core/FileWatcher.h"
 #include "resources/SceneData.h"
+#include "window/Actions.h"
 #include "resources/SceneText.h"
 #include "resources/Shapes.h"
 #include "core/Math.h"
@@ -19,6 +21,7 @@
 
 #include "Dome.h"
 
+#include <chrono>
 #include <filesystem>
 #include <map>
 #include <fstream>
@@ -818,4 +821,76 @@ TEST(scenetext_override_roundtrip_with_resolver) {
     CHECK(d.nodes.size() == 2);
     for (const SceneNode& n : d.nodes) CHECK(n.params.getString("color") == "0, 1, 0");
     CHECK(d.warnings.empty());
+}
+
+TEST(frustum_culling_math) {
+    const Mat4 view = math::lookAt({0, 0, 0}, {0, 0, -1});
+    const Mat4 proj = math::perspective(60.0f, 1.0f, 0.1f, 100.0f);
+    const math::Frustum f = math::Frustum::fromViewProj(proj * view);
+    CHECK(f.sphereVisible({0, 0, -10}, 0.5f));
+    CHECK(!f.sphereVisible({0, 0, 10}, 0.5f));      // hinter der Kamera
+    CHECK(!f.sphereVisible({0, 0, -200}, 0.5f));    // hinter der Fernebene
+    CHECK(!f.sphereVisible({50, 0, -10}, 1.0f));    // weit rechts
+    CHECK(f.sphereVisible({6.3f, 0, -10}, 1.0f));   // Kante: Mitte knapp draussen, Kugel ragt hinein (tan30*10 = 5.77)
+    CHECK(f.boxVisible({-1, -1, -11}, {1, 1, -9}));
+    CHECK(!f.boxVisible({20, -1, -11}, {22, 1, -9}));
+    CHECK(f.boxVisible({-100, -100, -50}, {100, 100, -5}));  // grosse Box umschliesst die Sicht
+}
+
+TEST(file_watcher_detects_changes) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "opgl_watch_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "sub");
+    FileWatcher w;
+    w.add(dir);
+    CHECK(!w.poll());  // Grundzustand
+    CHECK(!w.poll());  // nichts passiert
+    std::ofstream(dir / "sub" / "a.txt") << "eins";
+    CHECK(w.poll());   // neue Datei
+    CHECK(!w.poll());
+    std::ofstream(dir / "sub" / "a.txt") << "zwei drei";  // andere Groesse
+    CHECK(w.poll());
+    fs::last_write_time(dir / "sub" / "a.txt", fs::last_write_time(dir / "sub" / "a.txt") + std::chrono::seconds(5));
+    CHECK(w.poll());   // nur Zeitstempel
+    std::ofstream(dir / "b.txt") << "x";
+    w.sync();          // eigenes Schreiben: nicht als Aenderung zaehlen
+    CHECK(!w.poll());
+    fs::remove(dir / "b.txt");
+    CHECK(w.poll());   // geloescht
+    fs::remove_all(dir);
+}
+
+TEST(gamepad_input_and_actions) {
+    Input in;
+    in.beginFrame();
+    SDL_Event e{};
+    e.type = SDL_EVENT_GAMEPAD_AXIS_MOTION;
+    e.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTX;
+    e.gaxis.value = 32767;
+    in.handleEvent(e);
+    e.gaxis.axis = SDL_GAMEPAD_AXIS_LEFTY;
+    e.gaxis.value = -2000;  // unter der Totzone
+    in.handleEvent(e);
+    e.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
+    e.gbutton.button = SDL_GAMEPAD_BUTTON_SOUTH;
+    in.handleEvent(e);
+    CHECK_NEAR(in.padAxis(SDL_GAMEPAD_AXIS_LEFTX), 1.0, 1e-4);
+    CHECK(in.padAxis(SDL_GAMEPAD_AXIS_LEFTY) == 0.0f);
+    CHECK(in.padDown(SDL_GAMEPAD_BUTTON_SOUTH) && in.padPressed(SDL_GAMEPAD_BUTTON_SOUTH));
+    Actions a;
+    a.bind("right", "D, Pad LeftX+");
+    a.bind("left", "A, Pad LeftX-");
+    a.bind("jump", "Space, Pad A");
+    a.bind("kaputt", "Pad Quatsch");
+    CHECK(a.down(in, "right") && !a.down(in, "left"));
+    CHECK_NEAR(a.value(in, "right"), 1.0, 1e-4);
+    CHECK(a.value(in, "left") == 0.0f);
+    CHECK(a.down(in, "jump") && a.pressed(in, "jump"));
+    CHECK(!a.down(in, "kaputt"));
+    in.beginFrame();  // naechster Frame: pressed weg, down bleibt
+    CHECK(a.down(in, "jump") && !a.pressed(in, "jump"));
+    e.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
+    in.handleEvent(e);
+    CHECK(!a.down(in, "jump"));
 }

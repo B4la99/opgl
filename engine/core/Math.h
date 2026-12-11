@@ -4,6 +4,7 @@
 //   Typen      Vec2 Vec3 Vec4 Mat3 Mat4 Quat
 //   Transform  Transform::at(p).yaw(a).size(2)         (core/Transform.h, hier mit eingebunden)
 //   Matrizen   math::perspective / ortho / lookAt / compose / decompose / point / dir
+//   Culling    math::Frustum::fromViewProj(vp).sphereVisible / boxVisible
 //   Strahlen   math::screenRay(px, py, w, h, view, proj),  rayPlane, raySphere, rayBox,  worldToScreen
 //   Kleinkram  math::rad / deg / lerp / smoothstep / remap / moveTowards / wrapAngle
 //
@@ -152,5 +153,39 @@ inline Vec2 worldToScreen(const Vec3& p, const Mat4& viewProj, float w, float h,
     const Vec2 ndc = Vec2(c) / (c.w != 0.0f ? c.w : 1.0f);
     return {(ndc.x * 0.5f + 0.5f) * w, (1.0f - (ndc.y * 0.5f + 0.5f)) * h};
 }
+
+// Sichtpyramide aus Projektion*Ansicht (Gribb/Hartmann). Fuer Culling: Kugel/Box ausserhalb -> nicht zeichnen.
+struct Frustum {
+    Vec4 planes[6];  // xyz = nach innen zeigende Normale, w = Abstand; Punkt p innen, wenn dot(n,p)+w >= 0
+
+    static Frustum fromViewProj(const Mat4& m) {
+        Frustum f;
+        const Vec4 r0(m[0][0], m[1][0], m[2][0], m[3][0]), r1(m[0][1], m[1][1], m[2][1], m[3][1]),
+            r2(m[0][2], m[1][2], m[2][2], m[3][2]), r3(m[0][3], m[1][3], m[2][3], m[3][3]);
+        f.planes[0] = r3 + r0;  // links
+        f.planes[1] = r3 - r0;  // rechts
+        f.planes[2] = r3 + r1;  // unten
+        f.planes[3] = r3 - r1;  // oben
+        f.planes[4] = r3 + r2;  // nah
+        f.planes[5] = r3 - r2;  // fern
+        for (Vec4& p : f.planes) {
+            const float l = glm::length(Vec3(p));
+            if (l > 1e-12f) p /= l;
+        }
+        return f;
+    }
+    bool sphereVisible(const Vec3& c, float radius) const {
+        for (const Vec4& p : planes)
+            if (glm::dot(Vec3(p), c) + p.w < -radius) return false;
+        return true;
+    }
+    bool boxVisible(const Vec3& mn, const Vec3& mx) const {
+        for (const Vec4& p : planes) {
+            const Vec3 v(p.x >= 0 ? mx.x : mn.x, p.y >= 0 ? mx.y : mn.y, p.z >= 0 ? mx.z : mn.z);  // Ecke in Richtung der Normale
+            if (glm::dot(Vec3(p), v) + p.w < 0.0f) return false;
+        }
+        return true;
+    }
+};
 
 }  // namespace math

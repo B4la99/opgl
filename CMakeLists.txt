@@ -132,7 +132,7 @@ add_executable(showcase examples/showcase/main.cpp)
 target_link_libraries(showcase PRIVATE engine)
 
 add_executable(engine_tests tests/engine_tests.cpp)
-target_link_libraries(engine_tests PRIVATE engine_audio engine_resources engine_physics)
+target_link_libraries(engine_tests PRIVATE engine_audio engine_resources engine_physics engine_window)
 if(ENGINE_PHYSICS3D)
   target_link_libraries(engine_tests PRIVATE engine_physics3d)
   target_compile_definitions(engine_tests PRIVATE ENGINE_HAS_PHYSICS3D)

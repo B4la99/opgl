@@ -1,5 +1,5 @@
 // Szenen-Editor: bearbeitet scenes/<name>.scene direkt als Text (Kommentare bleiben erhalten, nvim parallel moeglich).
-//   editor [szene]         Standard: stadt        editor --shot datei.ppm [szene]
+//   editor [szene]         Standard: stadt   (externe Aenderungen, z.B. aus nvim, werden automatisch geladen)        editor --shot datei.ppm [szene]
 // Maus links: auswaehlen / auf dem Boden ziehen.  Tab: Fluegkamera (WASD, Maus).  Entf: Element ausblenden.
 // Strg+Z: rueckgaengig.  G: Raster wechseln.  Alles wird sofort gespeichert; "Prefab oeffnen" bearbeitet die eingesetzte Datei selbst.
 // Bearbeitet wird immer der Abschnitt der Wurzelszene (bei Instanzen ganz, Aenderungen an Teilen = Overrides "teil.key = wert").
@@ -62,6 +62,18 @@ public:
         return true;
     }
 
+    // Von aussen geaendert (z.B. nvim): Text neu lesen. Undo bleibt, die Aenderung ist selbst ein Undo-Schritt.
+    void externalChange() {
+        std::ifstream f(path_, std::ios::binary);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        if (ss.str() != text_) {
+            pushUndo(true);
+            text_ = ss.str();
+        }
+        reload();
+    }
+
     void frame() {
         App& a = app_;
         const bool ctrl = a.input().down(SDL_SCANCODE_LCTRL) || a.input().down(SDL_SCANCODE_RCTRL);
@@ -89,6 +101,7 @@ private:
     }
     void save() {
         std::ofstream(path_, std::ios::binary | std::ios::trunc) << text_;
+        app_.assetsSynced();  // eigenes Schreiben nicht als externe Aenderung werten
         reload();
     }
     void undo() {
@@ -375,8 +388,11 @@ int main(int argc, char** argv) {
         App app("Editor");
         Editor ed(app, name);
         FlyCamera fly;
+        app.debugTitle = true;
+        if (!shot) app.watchAssets(true);
         while (app.frame()) {
             if (app.pressed("quit")) break;
+            if (app.pollReload()) ed.externalChange();
             if (!app.ui().wantsKeyboard()) fly.update(app);
             ed.frame();
             if (shot && ++frames == 3) {

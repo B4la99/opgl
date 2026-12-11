@@ -2,7 +2,7 @@
 // Szene aus einer Textdatei: scenes/<name>.scene (ueberschreibbar per Pack). Nur Daten, keine Spiellogik.
 //
 //   [env]                      sky = gradient|color|cube, sky_color, sky_top, sky_horizon, ambient, exposure, fog, tonemap
-//   [post]                     enabled, bloom, bloom_threshold, bloom_strength, vignette, fxaa
+//   [post]                     enabled, bloom, bloom_threshold, bloom_strength, vignette, fxaa, passes = post_pixel, param_<name> = Zahl
 //   [camera]                   pos = x,y,z   look_at = x,y,z   fov = 60
 //   [light sun]                type = directional|point|spot, color, intensity, pos, dir, range, inner, outer, shadow
 //   Jeder Abschnitt heisst "typ" oder "typ name" (Leerzeichen!); [boxes] ist kein Typ box.

@@ -7,6 +7,15 @@
 
 GpuMesh::GpuMesh(const std::vector<ModelVertex>& vertices, const std::vector<uint32_t>& indices)
     : count_(static_cast<GLsizei>(indices.size())) {
+    if (!vertices.empty()) {
+        glm::vec3 mn = vertices[0].position, mx = mn;
+        for (const ModelVertex& v : vertices) {
+            mn = glm::min(mn, v.position);
+            mx = glm::max(mx, v.position);
+        }
+        boundsCenter_ = (mn + mx) * 0.5f;
+        boundsRadius_ = glm::length(mx - mn) * 0.5f;
+    }
     glGenVertexArrays(1, &vao_);
     glGenBuffers(1, &vbo_);
     glGenBuffers(1, &ebo_);
@@ -40,7 +49,7 @@ GpuMesh::~GpuMesh() {
 
 GpuMesh::GpuMesh(GpuMesh&& o) noexcept
     : vao_(std::exchange(o.vao_, 0)), vbo_(std::exchange(o.vbo_, 0)), ebo_(std::exchange(o.ebo_, 0)),
-      count_(std::exchange(o.count_, 0)) {}
+      count_(std::exchange(o.count_, 0)), boundsCenter_(o.boundsCenter_), boundsRadius_(o.boundsRadius_) {}
 
 GpuMesh& GpuMesh::operator=(GpuMesh&& o) noexcept {
     if (this != &o) {
@@ -49,6 +58,8 @@ GpuMesh& GpuMesh::operator=(GpuMesh&& o) noexcept {
         vbo_ = std::exchange(o.vbo_, 0);
         ebo_ = std::exchange(o.ebo_, 0);
         count_ = std::exchange(o.count_, 0);
+        boundsCenter_ = o.boundsCenter_;
+        boundsRadius_ = o.boundsRadius_;
     }
     return *this;
 }

@@ -4,6 +4,7 @@ void Input::beginFrame() {
     pressed_.fill(false);
     mousePressed_.fill(false);
     mouseReleased_.fill(false);
+    padPressed_.fill(false);
     typed_.clear();
     mouseDX_ = 0.0f;
     mouseDY_ = 0.0f;
@@ -48,6 +49,29 @@ void Input::handleEvent(const SDL_Event& e) {
         case SDL_EVENT_TEXT_INPUT:
             if (e.text.text) typed_ += e.text.text;
             break;
+        case SDL_EVENT_GAMEPAD_ADDED:
+            if (!pad_) pad_ = SDL_OpenGamepad(e.gdevice.which);
+            break;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            if (pad_ && SDL_GetGamepadID(pad_) == e.gdevice.which) {
+                SDL_CloseGamepad(pad_);
+                pad_ = nullptr;
+                padDown_.fill(false);
+                padAxis_.fill(0.0f);
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            if (e.gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) {
+                padDown_[e.gbutton.button] = true;
+                padPressed_[e.gbutton.button] = true;
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            if (e.gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) padDown_[e.gbutton.button] = false;
+            break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (e.gaxis.axis < SDL_GAMEPAD_AXIS_COUNT) padAxis_[e.gaxis.axis] = static_cast<float>(e.gaxis.value) / 32767.0f;
+            break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             down_.fill(false);  // sonst "klemmen" Tasten beim Alt-Tab
             mouse_.fill(false);
@@ -75,4 +99,18 @@ bool Input::mousePressed(int button) const {
 
 bool Input::mouseReleased(int button) const {
     return button >= 0 && static_cast<size_t>(button) < mouseReleased_.size() && mouseReleased_[static_cast<size_t>(button)];
+}
+
+float Input::padAxis(SDL_GamepadAxis a) const {
+    if (a < 0 || a >= SDL_GAMEPAD_AXIS_COUNT) return 0.0f;
+    float v = padAxis_[a];
+    if (v < -1.0f) v = -1.0f;
+    const float m = v < 0 ? -v : v;
+    if (m <= padDeadzone) return 0.0f;
+    const float scaled = (m - padDeadzone) / (1.0f - padDeadzone);  // Totzone abziehen, Rest auf 0..1 dehnen
+    return v < 0 ? -scaled : scaled;
+}
+
+Input::~Input() {
+    if (pad_) SDL_CloseGamepad(pad_);
 }

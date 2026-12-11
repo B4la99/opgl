@@ -112,6 +112,14 @@ public:
     void drawCallback(std::function<void()> fn);
     float time() const { return time_; }
     const glm::mat4& viewProj() const { return viewProj_; }
+    // Zahlen des letzten gezeichneten Frames (fuer Debug-Anzeigen)
+    struct Stats {
+        int items = 0;   // eingereichte Zeichenaufrufe
+        int culled = 0;  // davon wegen Sichtpyramide nicht gezeichnet
+        int drawn = 0;
+    };
+    const Stats& stats() const { return stats_; }
+    bool cullingEnabled = true;  // Objekte ausserhalb der Kamera weglassen (Schatten-Pass zeichnet weiter alles)
     void drawLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color, float thickness);
 
     // Alles bisher Gemerkte zeichnen.
@@ -201,6 +209,7 @@ private:
     glm::mat4 view_{1.0f};
     glm::mat4 proj_{1.0f};
     glm::mat4 viewProj_{1.0f};
+    Stats stats_;
     glm::vec3 camPos_{0.0f};
     glm::vec3 clearColor_{0.5f};
 
