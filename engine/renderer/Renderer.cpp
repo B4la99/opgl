@@ -636,6 +636,23 @@ void Renderer::flush() {
         (blend ? blended : opaque).push_back(&it);
     }
     std::stable_sort(blended.begin(), blended.end(), [](const Item* a, const Item* b) { return a->sortDistance > b->sortDistance; });
+    // Undurchsichtiges nach Material gruppieren (weniger Shader-/Texturwechsel). drawCallback-Eintraege bleiben
+    // Grenzen: Reihenfolge relativ zu ihnen aendert sich nicht, nur innerhalb der Abschnitte dazwischen.
+    auto materialOf = [&](const Item* it) {
+        const Material* m = it->material ? it->material : resources_->material("default");
+        return m ? m : &defaultMaterial_;
+    };
+    for (size_t i = 0; i < opaque.size();) {
+        size_t j = i;
+        while (j < opaque.size() && !opaque[j]->callback) ++j;
+        std::stable_sort(opaque.begin() + static_cast<std::ptrdiff_t>(i), opaque.begin() + static_cast<std::ptrdiff_t>(j),
+                         [&](const Item* a, const Item* b) {
+                             const Material *ma = materialOf(a), *mb = materialOf(b);
+                             if (ma->shader != mb->shader) return ma->shader < mb->shader;
+                             return ma < mb;
+                         });
+        i = j + 1;  // das Callback selbst (falls vorhanden) ueberspringen
+    }
     for (const Item* it : opaque) drawItem(*it);
     for (const Item* it : blended) drawItem(*it);
 

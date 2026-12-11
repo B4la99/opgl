@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux-Pakete (SDL3, Mesa fuer Offscreen)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+            libwayland-dev libxkbcommon-dev libasound2-dev libpulse-dev libdrm-dev libgbm-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev libgl1-mesa-dri glslang-tools
+
+      - name: Abhaengigkeiten cachen (SDL3, glm, ENet)
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Konfigurieren (ohne Jolt, damit es schnell geht)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENGINE_PHYSICS3D=OFF
+
+      - name: Bauen
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Tests (ohne OpenGL)
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Shader pruefen (glslang)
+        if: runner.os == 'Linux'
+        run: |
+          python3 tools/expand_shaders.py build/shaders_expanded
+          # Vertex- und Fragment-Shader einzeln pruefen (Bindung Paar fuer Paar waere strenger, das reicht fuer Syntaxfehler)
+          for f in build/shaders_expanded/*.vert; do glslangValidator -S vert "$f"; done
+          for f in build/shaders_expanded/*.frag; do glslangValidator -S frag "$f"; done
+
+      - name: Bilder rendern (Linux, Software-OpenGL)
+        if: runner.os == 'Linux'
+        env:
+          SDL_VIDEODRIVER: offscreen
+          SDL_AUDIODRIVER: dummy
+        run: |
+          mkdir -p shots
+          for ex in shapes scene dome showcase; do
+            ./build/$ex --shot shots/$ex.ppm || echo "$ex: Bild fehlgeschlagen"
+          done
+
+      - name: Bilder mit Referenz vergleichen (nur wenn tests/golden/*.ppm existiert)
+        if: runner.os == 'Linux'
+        continue-on-error: true  # llvmpipe-Versionen weichen leicht ab; erst Referenzen aus einem CI-Lauf uebernehmen
+        run: |
+          for g in tests/golden/*.ppm; do
+            [ -e "$g" ] || exit 0
+            python3 tools/compare_ppm.py "shots/$(basename "$g")" "$g" 3.0
+          done
+
+      - name: Bilder hochladen
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots

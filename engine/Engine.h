@@ -17,6 +17,7 @@
 #include "resources/Animator.h"
 #include "resources/AssetFiles.h"
 #include "resources/Model.h"
+#include "resources/ShaderSource.h"
 #include "resources/Shapes.h"
 
 #include "physics/Collision.h"

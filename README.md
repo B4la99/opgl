@@ -111,6 +111,11 @@ Ein Header fuer alles mit Vektoren/Matrizen (`#include "core/Math.h"`, ist in `E
 | Kamera/Maus | `app.view()`, `app.projection()`, `app.mouseRay()` (z.B. `math::rayPlaneHit(app.mouseRay(), {0,0,0}, {0,1,0})` = Punkt auf dem Boden unter der Maus) |
 
 
+## Doku
+- [Architektur](docs/ARCHITEKTUR.md) – Schichten, Frame-Ablauf, Lebensdauer von Zeigern
+- [Dateiformate](docs/FORMATE.md) – `.mat`, `.scene`, `.part`, `input.ini`, `theme.ini`, Shader
+- [Erstes Spiel in 30 Minuten](docs/ERSTES_SPIEL.md)
+
 ## Regeln, die man kennen sollte
 - **Frame-Ablauf:** `app.frame()` -> `draw*`/`box`/`shape` stellen in eine Liste -> gezeichnet wird beim naechsten `frame()` (oder bei `ui.end()`). Die Liste haelt Zeiger auf Ressourcen.
 - **`app.reload()`** verwirft deshalb die in diesem Frame schon gezeichneten Objekte (ein Frame ohne sie) und laedt dann neu. Am besten gleich am Frame-Anfang aufrufen.

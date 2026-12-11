@@ -7,6 +7,7 @@
 #include "core/Particles.h"
 #include "resources/AssetFiles.h"
 #include "resources/Material.h"
+#include "resources/ShaderSource.h"
 #include "resources/Shapes.h"
 #include "core/Math.h"
 
@@ -17,6 +18,7 @@
 #include "Dome.h"
 
 #include <filesystem>
+#include <fstream>
 
 static std::string g_root;
 
@@ -559,4 +561,54 @@ TEST(math_rays_and_decompose) {
     CHECK(glm::length(Transform().facing(want).forward() - want) < 1e-5f);
     CHECK(std::fabs(math::wrapAngle(7.0f) - (7.0f - math::tau)) < 1e-5f);
     CHECK(math::moveTowards(0.0f, 1.0f, 0.25f) == 0.25f);
+}
+
+// Shader-Quelltext ohne OpenGL pruefen: #include aufloesen, Kreise/Tiefe erkennen, alle mitgelieferten Shader
+TEST(shader_source_expansion) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "opgl_shader_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "assets/base/shaders");
+    auto write = [&](const char* name, const char* text) {
+        std::ofstream(dir / "assets/base/shaders" / name) << text;
+    };
+    write("a.frag", "#version 330 core\n#include \"b.glsl\"\nvoid main(){}\n");
+    write("b.glsl", "float f(){return 1.0;}\n");
+    write("loop1.frag", "#include \"loop2.glsl\"\n");
+    write("loop2.glsl", "#include \"loop1.frag\"\n");
+    write("missing.frag", "#include \"nope.glsl\"\n");
+    write("quote.frag", "#include b.glsl\n");
+    AssetFiles assets;
+    assets.mount(dir / "assets/base");
+    std::string out, err;
+    CHECK(expandShaderSource(assets, "shaders/a.frag", out, err));
+    CHECK(out.find("float f()") != std::string::npos && out.find("#include") == std::string::npos);
+    CHECK(out.rfind("#version", 0) == 0);
+    out.clear();
+    CHECK(!expandShaderSource(assets, "shaders/loop1.frag", out, err) && !err.empty());
+    out.clear();
+    CHECK(!expandShaderSource(assets, "shaders/missing.frag", out, err));
+    out.clear();
+    CHECK(!expandShaderSource(assets, "shaders/quote.frag", out, err));
+    fs::remove_all(dir);
+
+    // Alle mitgelieferten Shader: Paare .vert/.frag, beginnen mit #version 330 core, haben main()
+    const fs::path shipped = fs::path(g_root) / "assets/base";
+    AssetFiles real;
+    real.mount(shipped);
+    int count = 0;
+    for (const auto& e : fs::directory_iterator(shipped / "shaders")) {
+        const std::string ext = e.path().extension().string();
+        if (ext != ".vert" && ext != ".frag") continue;
+        std::string text, error;
+        const bool ok = expandShaderSource(real, "shaders/" + e.path().filename().string(), text, error);
+        if (!ok) std::printf("    %s: %s\n", e.path().filename().string().c_str(), error.c_str());
+        CHECK(ok);
+        CHECK(text.rfind("#version 330 core", 0) == 0);
+        CHECK(text.find("void main") != std::string::npos);
+        const fs::path partner = e.path().parent_path() / (e.path().stem().string() + (ext == ".vert" ? ".frag" : ".vert"));
+        CHECK(fs::exists(partner) || e.path().stem() == "fullscreen");  // fullscreen.vert ist nur ein Include fuer Post-Shader
+        ++count;
+    }
+    CHECK(count >= 30);
 }
