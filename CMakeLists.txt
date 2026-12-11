@@ -122,6 +122,9 @@ add_executable(dome examples/dome/main.cpp)
 target_link_libraries(dome PRIVATE engine)
 target_include_directories(dome PRIVATE examples/dome)
 
+add_executable(editor examples/editor/main.cpp)
+target_link_libraries(editor PRIVATE engine)
+
 add_executable(shapes examples/shapes/main.cpp)
 target_link_libraries(shapes PRIVATE engine)
 
@@ -159,7 +162,7 @@ if(BUILD_ARENA)
   set(EXTRA_TARGETS arena_sim game arena_server tests)
 endif()
 
-set(ALL_TARGETS ${ENGINE_MODULES} hello scene shapes dome showcase engine_tests ${EXTRA_TARGETS})
+set(ALL_TARGETS ${ENGINE_MODULES} hello scene editor shapes dome showcase engine_tests ${EXTRA_TARGETS})
 if(MSVC)
   foreach(t ${ALL_TARGETS})
     target_compile_options(${t} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W3 /utf-8>)

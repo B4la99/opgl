@@ -88,7 +88,10 @@ tuer.remove = true            ; Element weglassen
 - `env`, `post`, `camera` zaehlen nur in der Wurzelszene.
 - **Pack-Patch:** eine Pack-Datei mit `[scene]` + `mode = patch` ersetzt die darunterliegende Szene nicht, sondern mischt sich ein: gleicher Abschnittsname -> Schluessel ersetzt/ergaenzt, `remove = true` -> Abschnitt weg, neue Abschnitte werden angehaengt. Ohne `mode = patch` ersetzt die Datei alles (wie bisher).
 - Code: `resolveScene(sceneReaderFor(assets), "stadt", data, err)` (ohne OpenGL), `sceneToText(data)` backt alles zu einer flachen Szene (`matrix = ...`).
-- Ein Editor ist nicht noetig: alles ist Text. Ein Editor kann spaeter dieselben Dateien lesen und schreiben.
+- Ein Editor ist nicht noetig: alles ist Text. Es gibt trotzdem einen: `editor [szene]` (Beispiel `examples/editor`).
+  Klick waehlt, Ziehen verschiebt auf dem Boden, Tab = Fluegkamera, G = Raster, Strg+Z = Undo, Entf = ausblenden.
+  Er schreibt nur geaenderte Zeilen in die Textdatei (Kommentare bleiben, nvim parallel moeglich, F5/Neuladen reicht).
+  Aenderungen an einem Teil einer Instanz landen als Override (`teil.color = ...`) in der Wurzelszene; "Prefab oeffnen" bearbeitet die eingesetzte Datei selbst.
 
 ## `particles/<name>.part`
 

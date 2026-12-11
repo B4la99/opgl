@@ -66,7 +66,7 @@ F5 im Beispiel: Texturen, Modelle, Shader neu laden. Texturen, Modell, Karte und
 | Post-Processing | HDR + 4xMSAA + Bloom + Tonemapping + Vignette + FXAA | `renderer.post.enabled = true` |
 | Szene | `scenes/*.scene`: env, post, camera, light, box, sphere, shape, model, particles, sound, instance (Prefabs) | `SceneFile::load(app, "demo")` / `scene.draw(app)` |
 
-Beispiele: `hello` (unter 20 Zeilen), `scene` (laedt `demo.scene`; `scene stadt` = Prefabs: Wuerfel -> Haus -> Stadt), `showcase` (Materialien, Licht, UI, Audio, Partikel, Bloom).
+Beispiele: `editor` (Szenen-Editor, schreibt .scene-Text), `hello` (unter 20 Zeilen), `scene` (laedt `demo.scene`; `scene stadt` = Prefabs: Wuerfel -> Haus -> Stadt), `showcase` (Materialien, Licht, UI, Audio, Partikel, Bloom).
 Shader pro Objekt/Material waehlbar (`materials/*.mat`, `shader = toon`), eigene Shader in `shaders/` mit `#include`.
 Packs: `packs/<name>/` ueberschreibt `assets/base/` Datei fuer Datei; F5 laedt neu.
 

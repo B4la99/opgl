@@ -9,6 +9,7 @@
 #include "resources/Material.h"
 #include "resources/ShaderSource.h"
 #include "resources/SceneData.h"
+#include "resources/SceneText.h"
 #include "resources/Shapes.h"
 #include "core/Math.h"
 
@@ -776,4 +777,45 @@ TEST(scene_bake_roundtrip_and_shipped) {
         SceneData sd;
         CHECK(resolveScene(sceneReaderFor(assets), name, sd, err));
     }
+}
+
+TEST(scenetext_line_patching) {
+    std::string t = "; Kopf\r\n[box a]\r\npos = 1,2,3 ; wichtig\r\nsize = 1\r\n; ende a\r\n\r\n[box b]\r\ncolor = 1,0,0";
+    CHECK(scenetext::hasSection(t, "box b") && !scenetext::hasSection(t, "box c"));
+    CHECK(scenetext::setKey(t, "box a", "pos", "9, 9, 9"));
+    CHECK(t.find("pos = 9, 9, 9 ; wichtig\r\n") != std::string::npos);  // Kommentar + CRLF bleiben
+    CHECK(scenetext::setKey(t, "box a", "yaw", "45"));
+    CHECK(t.find("size = 1\r\nyaw = 45\r\n; ende a") != std::string::npos);  // vor dem Schlusskommentar eingefuegt
+    CHECK(scenetext::setKey(t, "box b", "uv", "2"));
+    CHECK(!scenetext::setKey(t, "box zz", "x", "1"));
+    CHECK(scenetext::removeKey(t, "box a", "yaw") && t.find("yaw") == std::string::npos);
+    scenetext::appendSection(t, "box neu", {{"pos", "0,0,0"}});
+    Config c;
+    c.parse(t);
+    CHECK(c.find("box neu") != nullptr);
+    CHECK(c.getString("box a", "pos", "") == "9, 9, 9");
+    CHECK(c.getString("box b", "uv", "") == "2");
+    CHECK(scenetext::sectionNames(t).size() == 3);
+    // Roundtrip ohne Aenderung bleibt byte-gleich
+    std::string u = "[a]\nx = 1\n\n[b]\ny = 2\n";
+    std::string v = u;
+    scenetext::setKey(v, "a", "x", "1");
+    CHECK(v == u);
+}
+
+TEST(scenetext_override_roundtrip_with_resolver) {
+    // Was der Editor schreibt (Override an der Instanz), muss der Resolver wieder lesen
+    std::string root = "[instance v]\nscene = house\nrepeat = 2\nspacing = 5,0,0\n";
+    std::map<std::string, std::string> f;
+    f["cube"] = "[box b]\ncolor = 1,1,1\n";
+    f["house"] = "[instance w]\nscene = cube\n";
+    CHECK(scenetext::setKey(root, "instance v", "w/b.color", "1, 0, 0"));
+    CHECK(scenetext::setKey(root, "instance v", "w/b.color", "0, 1, 0"));  // zweites Setzen ersetzt
+    f["root"] = root;
+    SceneData d;
+    std::string err;
+    CHECK(resolveScene(memReader(f), "root", d, err));
+    CHECK(d.nodes.size() == 2);
+    for (const SceneNode& n : d.nodes) CHECK(n.params.getString("color") == "0, 1, 0");
+    CHECK(d.warnings.empty());
 }
