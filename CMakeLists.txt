@@ -118,6 +118,7 @@ target_compile_definitions(engine_app PRIVATE ENGINE_ASSETS_DIR="${ENGINE_DIR}/a
 target_link_libraries(engine_app PUBLIC engine_window engine_renderer engine_ui engine_audio)
 
 add_library(engine INTERFACE)
+target_compile_features(engine INTERFACE cxx_std_20)  # gilt auch fuer Spiele, die `engine` linken (sonst nur Standard des Spiel-Projekts)
 target_link_libraries(engine INTERFACE engine_core engine_resources engine_physics ${OPTIONAL_MODULES} engine_net engine_window engine_renderer engine_ui engine_audio engine_app)
 
 set(ENGINE_MODULES engine_core engine_resources engine_physics ${OPTIONAL_MODULES} engine_net engine_window engine_renderer engine_ui engine_audio engine_app)

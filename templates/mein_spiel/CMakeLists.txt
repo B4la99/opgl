@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(mein_spiel LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Pfad zur Engine (Ordner mit der CMakeLists.txt der Engine). Anpassen oder beim Configure setzen:
 #   cmake -S . -B build -DENGINE_DIR=C:/Users/bela/projekte/opgl
