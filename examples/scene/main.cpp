@@ -23,7 +23,12 @@ int main(int argc, char** argv) {
             }
             fly.update(app);
             scene.draw(app);
+            app.ui().begin(app.input(), app.window().pixelScale());
+            app.drawConsole();  // F1: Konsole (help, stats, fov 90, post aus ...)
+            app.ui().end();
             if (shot && ++frames == 3) {
+                const auto& st = app.renderer().stats();
+                LOG_INFO("Stats: %d Objekte, %d weggeschnitten, %d Aufrufe, %d instanziert", st.drawn, st.culled, st.drawCalls, st.instanced);
                 app.screenshot(shot);
                 break;
             }

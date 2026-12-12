@@ -364,7 +364,7 @@ private:
             }
             ui.endPanel();
         }
-        ui.label("");
+        a.drawConsole(520.0f);
         ui.end();
     }
 

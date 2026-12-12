@@ -32,9 +32,21 @@ GLuint compile(GLenum type, const std::string& source) {
 
 }  // namespace
 
-std::unique_ptr<Shader> Shader::fromAssets(const AssetFiles& assets, const std::string& name, std::string& error) {
+std::unique_ptr<Shader> Shader::fromAssets(const AssetFiles& assets, const std::string& name, std::string& error, bool instanced) {
     std::string vs, fs;
     if (!expandShaderSource(assets, "shaders/" + name + ".vert", vs, error)) return nullptr;
+    if (instanced) {
+        if (vs.find("INSTANCED") == std::string::npos) {
+            error = "shaders/" + name + ": keine Instancing-Unterstuetzung";
+            return nullptr;
+        }
+        const size_t eol = vs.find('\n');
+        if (vs.compare(0, 8, "#version") != 0 || eol == std::string::npos) {
+            error = "shaders/" + name + ": #version fehlt in der ersten Zeile";
+            return nullptr;
+        }
+        vs.insert(eol + 1, "#define INSTANCED 1\n");
+    }
     if (!expandShaderSource(assets, "shaders/" + name + ".frag", fs, error)) return nullptr;
     try {
         return std::make_unique<Shader>(vs, fs);

@@ -8,6 +8,8 @@
 #include "resources/AssetFiles.h"
 #include "resources/Material.h"
 #include "resources/ShaderSource.h"
+#include "core/Console.h"
+#include "resources/AnimStateMachine.h"
 #include "core/FileWatcher.h"
 #include "resources/SceneData.h"
 #include "window/Actions.h"
@@ -893,4 +895,95 @@ TEST(gamepad_input_and_actions) {
     e.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
     in.handleEvent(e);
     CHECK(!a.down(in, "jump"));
+}
+
+TEST(console_commands_and_variables) {
+    Console c;
+    float speed = 6.0f;
+    int n = 3;
+    bool on = false;
+    std::string name = "x";
+    c.variable("speed", &speed);
+    c.variable("n", &n);
+    c.variable("on", &on);
+    c.variable("name", &name);
+    std::vector<std::string> got;
+    c.command("spawn", "spawn <anzahl>", [&](const std::vector<std::string>& a) {
+        got = a;
+        return std::string("ok");
+    });
+    CHECK(c.execute("speed") == "speed = 6");
+    CHECK(c.execute("speed 8.5") == "speed = 8.5" && speed == 8.5f);
+    CHECK(c.execute("speed abc").find("keine Zahl") != std::string::npos && speed == 8.5f);
+    CHECK(c.execute("n 7") == "n = 7" && n == 7);
+    CHECK(c.execute("n 7.5").find("ganze Zahl") != std::string::npos);
+    CHECK(c.execute("on an") == "on = an" && on);
+    CHECK(c.execute("on 0") == "on = aus" && !on);
+    CHECK(c.execute("on vielleicht").find("an/aus") != std::string::npos);
+    CHECK(c.execute("name \"Max Mustermann\"") == "name = Max Mustermann" && name == "Max Mustermann");
+    CHECK(c.execute("spawn 3 \"a b\" c") == "ok" && got.size() == 3 && got[1] == "a b");
+    CHECK(c.execute("spwan").find("unbekannt") != std::string::npos);
+    CHECK(c.execute("spaw").find("spawn") != std::string::npos);  // Vorschlag
+    CHECK(c.execute("").empty() && c.execute("   ").empty());
+    CHECK(c.execute("help spawn") == "spawn <anzahl>");
+    CHECK(c.execute("help").find("speed") != std::string::npos);
+    CHECK(Console::split("a  \"b c\"  \"\" d\\\"e").size() == 4);
+    CHECK(c.complete("s").size() >= 2);
+    // Ausnahme im Befehl wird abgefangen
+    c.command("boom", "", [](const std::vector<std::string>&) -> std::string { throw std::runtime_error("kaputt"); });
+    CHECK(c.execute("boom").find("kaputt") != std::string::npos);
+    // Verlauf
+    c.execute("n 1");
+    c.historyStep(-1);
+    CHECK(c.input == "n 1");
+    c.historyStep(-1);
+    CHECK(c.input == "boom");
+    c.historyStep(1);
+    c.historyStep(1);
+    CHECK(c.input.empty());
+    c.execute("clear");
+    CHECK(c.lines().empty());
+}
+
+TEST(anim_state_machine) {
+    const char* text =
+        "[machine]\nstart = idle\nfade = 0.1\n"
+        "[state idle]\nclip = idle\n[state run]\nclip = run\nspeed = 1.5\n[state attack]\nclip = slash\nloop = false\n"
+        "[transition]\nfrom = attack\nto = idle\nwhen = finished\n"
+        "[transition]\nfrom = idle, run\nto = attack\nwhen = hit\nfade = 0.05\n"
+        "[transition]\nfrom = *\nto = run\nwhen = speed > 0.5\n"
+        "[transition]\nfrom = run\nto = idle\nwhen = !moving\n";
+    AnimStateMachine sm;
+    std::string err;
+    CHECK(sm.load(text, err));
+    CHECK(sm.state() == "idle" && sm.clip() == "idle" && sm.loop());
+    CHECK(!sm.update(false));                       // nichts gesetzt
+    sm.set("speed", 1.0f);
+    sm.set("moving", true);
+    CHECK(sm.update(false) && sm.state() == "run" && sm.speed() == 1.5f && sm.fade() == 0.1f);
+    CHECK(!sm.update(false));                       // run -> run gibt es nicht (keine Selbstuebergaenge)
+    sm.trigger("hit");
+    CHECK(sm.update(false) && sm.state() == "attack" && sm.clip() == "slash" && !sm.loop() && sm.fade() == 0.05f);
+    sm.set("speed", 0.0f);
+    CHECK(!sm.update(false) && sm.state() == "attack");  // Trigger verbraucht, Clip laeuft noch
+    CHECK(sm.update(true) && sm.state() == "idle");      // Clip zu Ende -> idle
+}
+
+TEST(anim_state_machine_errors_and_order) {
+    AnimStateMachine sm;
+    std::string err;
+    CHECK(!sm.load("", err));
+    CHECK(!sm.load("[state a]\n[transition]\nto = b\nwhen = x\n", err) && err.find("to") != std::string::npos);
+    CHECK(!sm.load("[state a]\n[transition]\nto = a\nwhen =\n", err));
+    CHECK(!sm.load("[state a]\n[state a]\n", err));
+    CHECK(!sm.load("[machine]\nstart = zz\n[state a]\n", err));
+    // erste passende Transition gewinnt; finished loest nur bei clipFinished aus
+    CHECK(sm.load("[state a]\n[state b]\n[state c]\n[transition]\nfrom = a\nto = b\nwhen = go\n[transition]\nfrom = a\nto = c\nwhen = go\n"
+                  "[transition]\nfrom = b\nto = a\nwhen = finished\n", err));
+    sm.set("go", true);
+    CHECK(sm.update(false) && sm.state() == "b");
+    CHECK(!sm.update(false));
+    CHECK(sm.update(true) && sm.state() == "a");
+    sm.reset();
+    CHECK(sm.state() == "a");
 }

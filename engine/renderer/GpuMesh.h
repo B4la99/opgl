@@ -19,6 +19,8 @@ public:
     GpuMesh& operator=(GpuMesh&& other) noexcept;
 
     void draw() const;
+    // Mehrere Kopien in einem Aufruf: instanceVbo enthaelt `count` mat4 (Attribute 5..8, je Instanz weitergeschaltet)
+    void drawInstanced(GLuint instanceVbo, int count) const;
     // Umkugel (lokal) fuer Culling; Radius 0 = unbekannt (nie wegschneiden)
     glm::vec3 boundsCenter() const { return boundsCenter_; }
     float boundsRadius() const { return boundsRadius_; }

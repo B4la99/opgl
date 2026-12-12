@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace {
@@ -45,6 +46,7 @@ Renderer::Renderer(const AssetFiles& assets, Resources* resources)
         ownedResources_ = std::make_unique<Resources>(assets_);
         resources_ = ownedResources_.get();
     }
+    if (const char* e = std::getenv("OPGL_NO_INSTANCING")) instancing = !(e[0] && e[0] != '0');  // zum Vergleichen/Fehlersuchen
     defaultMaterial_ = builtinDefault();
     unlitMaterial_ = builtinUnlit();
 
@@ -61,6 +63,7 @@ Renderer::Renderer(const AssetFiles& assets, Resources* resources)
     ui_ = Shader::fromAssets(assets_, "ui", err);
     if (!ui_) throw std::runtime_error("Shader 'ui': " + err);
 
+    glGenBuffers(1, &instanceVbo_);
     glGenVertexArrays(1, &particleVao_);
     glGenBuffers(1, &particleVbo_);
     glBindVertexArray(particleVao_);
@@ -98,12 +101,15 @@ Renderer::~Renderer() {
     if (emptyVao_) glDeleteVertexArrays(1, &emptyVao_);
     if (particleVao_) glDeleteVertexArrays(1, &particleVao_);
     if (particleVbo_) glDeleteBuffers(1, &particleVbo_);
+    if (instanceVbo_) glDeleteBuffers(1, &instanceVbo_);
     if (uiVao_) glDeleteVertexArrays(1, &uiVao_);
     if (uiVbo_) glDeleteBuffers(1, &uiVbo_);
 }
 
 bool Renderer::reloadShaders() {
     bool ok = true;
+    instShaders_.clear();  // werden bei Bedarf neu gebaut
+    noInstancing_.clear();
     std::string err;
     for (auto& kv : shaders_) {
         auto s = Shader::fromAssets(assets_, kv.first, err);
@@ -150,6 +156,22 @@ Shader* Renderer::shader(const std::string& name) {
         failedShaders_[name] = true;
     }
     return shaders_["pbr"].get();
+}
+
+Shader* Renderer::instancedShader(const std::string& name) {
+    auto it = instShaders_.find(name);
+    if (it != instShaders_.end()) return it->second.get();
+    if (noInstancing_.count(name)) return nullptr;
+    std::string err;
+    auto s = Shader::fromAssets(assets_, name, err, true);
+    if (!s) {
+        noInstancing_.insert(name);
+        if (err.find("keine Instancing") == std::string::npos) LOG_WARN("Instancing-Variante: %s", err.c_str());  // sonst still: eigener Shader ohne Unterstuetzung
+        return nullptr;
+    }
+    Shader* raw = s.get();
+    instShaders_[name] = std::move(s);
+    return raw;
 }
 
 void Renderer::setLights(const std::vector<Light>& lights) {
@@ -394,6 +416,11 @@ void Renderer::renderShadowPass() {
     Shader& s = *shaders_["depth"];
     s.use();
     s.setMat4("uLightViewProj", lightViewProj_);
+    struct Caster {
+        const Item* item;
+        bool cullNone;
+    };
+    std::vector<Caster> casters;
     for (const Item& it : items_) {
         if (!it.mesh) continue;
         const Material* mat = it.material ? it.material : resources_->material("default");
@@ -401,12 +428,40 @@ void Renderer::renderShadowPass() {
         const bool blend = it.blendOverride >= 0 ? it.blendOverride != 0 : mat->blend != Material::Blend::Off;
         if (!mat->castShadow || blend) continue;
         const bool cullNone = it.cullOverride >= 0 ? it.cullOverride == static_cast<int>(Material::Cull::None) : mat->cull == Material::Cull::None;
-        if (cullNone) glDisable(GL_CULL_FACE); else glEnable(GL_CULL_FACE);
-        s.setMat4("uModel", it.model);
-        const bool skinned = !it.joints.empty();
-        s.setInt("uSkinned", skinned ? 1 : 0);
-        if (skinned) s.setMat4Array("uJoints", it.joints.data(), static_cast<int>(std::min<size_t>(it.joints.size(), kMaxJoints)));
-        it.mesh->draw();
+        casters.push_back({&it, cullNone});
+    }
+    Shader* inst = instancing ? instancedShader("depth") : nullptr;
+    if (inst)  // gleiche Meshes nebeneinander (Reihenfolge im Schattenpass ist egal)
+        std::stable_sort(casters.begin(), casters.end(), [](const Caster& a, const Caster& b) {
+            if (a.item->joints.empty() != b.item->joints.empty()) return a.item->joints.empty();
+            if (a.item->mesh != b.item->mesh) return a.item->mesh < b.item->mesh;
+            return a.cullNone < b.cullNone;
+        });
+    for (size_t i = 0; i < casters.size();) {
+        const Caster& c = casters[i];
+        size_t j = i + 1;
+        if (inst && c.item->joints.empty())
+            while (j < casters.size() && casters[j].item->joints.empty() && casters[j].item->mesh == c.item->mesh && casters[j].cullNone == c.cullNone) ++j;
+        if (c.cullNone) glDisable(GL_CULL_FACE); else glEnable(GL_CULL_FACE);
+        if (j - i >= 2) {
+            inst->use();
+            inst->setMat4("uLightViewProj", lightViewProj_);
+            inst->setInt("uSkinned", 0);
+            instanceScratch_.clear();
+            for (size_t k = i; k < j; ++k) instanceScratch_.push_back(casters[k].item->model);
+            glBindBuffer(GL_ARRAY_BUFFER, instanceVbo_);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(glm::mat4) * instanceScratch_.size()), instanceScratch_.data(), GL_STREAM_DRAW);
+            c.item->mesh->drawInstanced(instanceVbo_, static_cast<int>(instanceScratch_.size()));
+            s.use();  // danach wieder das normale Tiefen-Programm
+        } else {
+            const Item& it = *c.item;
+            s.setMat4("uModel", it.model);
+            const bool skinned = !it.joints.empty();
+            s.setInt("uSkinned", skinned ? 1 : 0);
+            if (skinned) s.setMat4Array("uJoints", it.joints.data(), static_cast<int>(std::min<size_t>(it.joints.size(), kMaxJoints)));
+            it.mesh->draw();
+        }
+        i = j;
     }
     glDisable(GL_POLYGON_OFFSET_FILL);
     glEnable(GL_CULL_FACE);
@@ -518,14 +573,45 @@ void Renderer::drawCallback(std::function<void()> fn) {
     pending_ = true;
 }
 
-void Renderer::drawItem(const Item& it) {
+namespace {
+// Reihenfolge fuer Gruppierung: gleiche Eintraege liegen nebeneinander. Gleich (0) = in einem Instancing-Aufruf zeichenbar.
+template <class T>
+int cmp(const T& a, const T& b) {
+    return a < b ? -1 : (b < a ? 1 : 0);
+}
+}  // namespace
+
+bool Renderer::batchable(const Item& it) { return !it.callback && it.mesh && it.joints.empty() && it.ov.params.empty(); }
+
+int Renderer::batchCompare(const Item& a, const Item& b, const Material* ma, const Material* mb) {
+    int c;
+    if ((c = cmp(ma, mb))) return c;
+    if ((c = cmp(a.mesh, b.mesh))) return c;
+    if ((c = cmp(a.cullOverride, b.cullOverride))) return c;
+    if ((c = cmp(a.blendOverride, b.blendOverride))) return c;
+    if ((c = cmp(a.ov.albedo, b.ov.albedo))) return c;
+    for (int i = 0; i < 4; ++i)
+        if ((c = cmp(a.ov.color[i], b.ov.color[i]))) return c;
+    for (int i = 0; i < 3; ++i)
+        if ((c = cmp(a.ov.emissive[i], b.ov.emissive[i])) || (c = cmp(a.emissive[i], b.emissive[i]))) return c;
+    if ((c = cmp(a.ov.uvScale, b.ov.uvScale))) return c;
+    if ((c = cmp(a.ov.triplanar, b.ov.triplanar))) return c;
+    if ((c = cmp(a.metallic, b.metallic))) return c;
+    if ((c = cmp(a.roughness, b.roughness))) return c;
+    for (int i = 0; i < 4; ++i)
+        if ((c = cmp(a.tex[i], b.tex[i]))) return c;
+    return 0;
+}
+
+void Renderer::drawItem(const Item& it, const glm::mat4* instances, int instanceCount) {
     if (it.callback) {
         it.callback();
         return;
     }
     const Material* mat = it.material ? it.material : resources_->material("default");
     if (!mat) mat = &defaultMaterial_;
-    Shader* sp = shader(mat->shader);
+    Shader* sp = instances ? instancedShader(mat->shader) : shader(mat->shader);
+    if (!sp) sp = shader(mat->shader);  // (Aufrufer prueft vorher; Sicherheitsnetz)
     const Shader& s = *sp;
     s.use();
     if (s.frameStamp != frame_) {
@@ -552,8 +638,10 @@ void Renderer::drawItem(const Item& it) {
     glDepthMask(mat->depthWrite && it.blendOverride < 0 ? GL_TRUE : GL_FALSE);
 
     // Objekt
-    s.setMat4("uModel", it.model);
-    s.setMat3("uNormalMat", glm::transpose(glm::inverse(glm::mat3(it.model))));
+    if (!instances) {
+        s.setMat4("uModel", it.model);
+        s.setMat3("uNormalMat", glm::transpose(glm::inverse(glm::mat3(it.model))));
+    }
     const bool skinned = !it.joints.empty();
     s.setInt("uSkinned", skinned ? 1 : 0);
     if (skinned) s.setMat4Array("uJoints", it.joints.data(), static_cast<int>(std::min<size_t>(it.joints.size(), kMaxJoints)));
@@ -616,7 +704,14 @@ void Renderer::drawItem(const Item& it) {
     glActiveTexture(GL_TEXTURE7);
     glBindTexture(GL_TEXTURE_2D, shadowActive_ ? shadowTex_ : 0);
 
-    it.mesh->draw();
+    if (instances) {
+        glBindBuffer(GL_ARRAY_BUFFER, instanceVbo_);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(glm::mat4)) * instanceCount, instances, GL_STREAM_DRAW);
+        it.mesh->drawInstanced(instanceVbo_, instanceCount);
+    } else {
+        it.mesh->draw();
+    }
+    ++stats_.drawCalls;
     if (mat->wireframe) glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 }
 
@@ -675,11 +770,30 @@ void Renderer::flush() {
                          [&](const Item* a, const Item* b) {
                              const Material *ma = materialOf(a), *mb = materialOf(b);
                              if (ma->shader != mb->shader) return ma->shader < mb->shader;
-                             return ma < mb;
+                             if (ma != mb) return ma < mb;
+                             // innerhalb eines Materials: gleiche Objekte nebeneinander (fuer Instancing)
+                             return instancing && batchable(*a) && batchable(*b) && batchCompare(*a, *b, ma, mb) < 0;
                          });
         i = j + 1;  // das Callback selbst (falls vorhanden) ueberspringen
     }
-    for (const Item* it : opaque) drawItem(*it);
+    for (size_t i = 0; i < opaque.size();) {
+        const Item* a = opaque[i];
+        size_t j = i + 1;
+        if (instancing && batchable(*a)) {
+            const Material* ma = materialOf(a);
+            if (instancedShader(ma->shader))
+                while (j < opaque.size() && batchable(*opaque[j]) && batchCompare(*a, *opaque[j], ma, materialOf(opaque[j])) == 0) ++j;
+        }
+        if (j - i >= 2) {
+            instanceScratch_.clear();
+            for (size_t k = i; k < j; ++k) instanceScratch_.push_back(opaque[k]->model);
+            drawItem(*a, instanceScratch_.data(), static_cast<int>(instanceScratch_.size()));
+            stats_.instanced += static_cast<int>(j - i);
+        } else {
+            drawItem(*a);
+        }
+        i = j;
+    }
     for (const Item* it : blended) drawItem(*it);
 
     if (!particleBatches_.empty()) {

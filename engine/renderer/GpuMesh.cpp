@@ -78,6 +78,22 @@ void GpuMesh::draw() const {
     glBindVertexArray(0);
 }
 
+void GpuMesh::drawInstanced(GLuint instanceVbo, int count) const {
+    glBindVertexArray(vao_);
+    glBindBuffer(GL_ARRAY_BUFFER, instanceVbo);
+    for (GLuint i = 0; i < 4; ++i) {
+        glEnableVertexAttribArray(5 + i);
+        glVertexAttribPointer(5 + i, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 16, reinterpret_cast<const void*>(sizeof(float) * 4 * i));
+        glVertexAttribDivisor(5 + i, 1);
+    }
+    glDrawElementsInstanced(GL_TRIANGLES, count_, GL_UNSIGNED_INT, nullptr, count);
+    for (GLuint i = 0; i < 4; ++i) {
+        glVertexAttribDivisor(5 + i, 0);
+        glDisableVertexAttribArray(5 + i);
+    }
+    glBindVertexArray(0);
+}
+
 MeshData makeUnitQuad() {
     MeshData m;
     m.name = "unit_quad";

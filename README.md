@@ -20,6 +20,9 @@ z. B. ein Server nur `engine_core engine_resources engine_net`.
 - **Hot-Reload:** `app.watchAssets(true)` und im Loop `if (app.pollReload()) { /* eigene Daten neu laden */ }`. Datei speichern genuegt.
 - **Debug:** `app.debugTitle = true` (FPS, Zeichenaufrufe, weggeschnittene Objekte im Titel), `app.debugBox(...)`, `app.debugAxes(...)`.
 - **Culling:** automatisch (`renderer.cullingEnabled`), Schatten-Pass zeichnet weiter alles.
+- **Instancing:** automatisch: gleiche Objekte (Mesh, Material, Overrides) gehen in einem Aufruf raus, auch im Schatten-Pass (83 -> 6 Aufrufe in `scene stadt`). Eigene Vertex-Shader brauchen `#ifdef INSTANCED` wie `pbr.vert`, sonst werden sie einzeln gezeichnet. Aus: `renderer.instancing = false` oder Umgebungsvariable `OPGL_NO_INSTANCING=1`.
+- **Konsole:** F1. `app.console().variable("speed", &speed)`, `app.console().command(...)`, im UI-Block `app.drawConsole()`. Eingebaut: `help stats reload screenshot quit instancing culling shadows post bloom vignette fxaa exposure fog fov`.
+- **Animations-Zustandsautomat:** `AnimStateMachine` (Datei `anim/<name>.anim`, Format im Kopf von `resources/AnimStateMachine.h`): `sm.set("speed", v); sm.trigger("attack"); sm.update(app.animFinished(file, id)); app.animStyle(file, id, sm.loop(), sm.speed(), sm.fade()); app.model(file, t, sm.clip(), id);`
 - **Gamepad:** in `config/input.ini` z.B. `jump = Space, Pad A`, `left = A, Pad LeftX-`; analog per `app.actions.value(app.input(), "right")`.
 
 ## Kurzform in 10 Zeilen

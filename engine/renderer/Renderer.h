@@ -117,8 +117,11 @@ public:
         int items = 0;   // eingereichte Zeichenaufrufe
         int culled = 0;  // davon wegen Sichtpyramide nicht gezeichnet
         int drawn = 0;
+        int drawCalls = 0;   // tatsaechliche GL-Zeichenaufrufe (Haupt-Pass)
+        int instanced = 0;   // Objekte, die in Instancing-Aufrufen steckten
     };
     const Stats& stats() const { return stats_; }
+    bool instancing = true;      // gleiche Objekte (Mesh, Material, Overrides) in einem Aufruf zeichnen
     bool cullingEnabled = true;  // Objekte ausserhalb der Kamera weglassen (Schatten-Pass zeichnet weiter alles)
     void drawLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color, float thickness);
 
@@ -166,7 +169,10 @@ private:
     void pushItem(Item&& item);
     void renderShadowPass();
     void renderSky();
-    void drawItem(const Item& item);
+    void drawItem(const Item& item, const glm::mat4* instances = nullptr, int instanceCount = 0);
+    static bool batchable(const Item& it);
+    static int batchCompare(const Item& a, const Item& b, const Material* ma, const Material* mb);
+    Shader* instancedShader(const std::string& name);  // nullptr: Shader kennt kein INSTANCED
     void applyFrameUniforms(const Shader& s);
     void setupShadowTarget();
     bool ensurePostTargets();
@@ -181,6 +187,10 @@ private:
     Material unlitMaterial_;
     std::map<std::string, std::unique_ptr<Shader>> shaders_;
     std::map<std::string, bool> failedShaders_;
+    std::map<std::string, std::unique_ptr<Shader>> instShaders_;
+    std::set<std::string> noInstancing_;
+    GLuint instanceVbo_ = 0;
+    std::vector<glm::mat4> instanceScratch_;
     std::unique_ptr<Shader> hud_;
     std::unique_ptr<Shader> ui_;
     GLuint uiVao_ = 0, uiVbo_ = 0;

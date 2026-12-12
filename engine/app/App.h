@@ -13,6 +13,7 @@
 //   - GUI zeichnest du selbst ueber app.renderer() (beginHud/hudRect/endHud) oder ein eigenes Modul.
 // frame() endet nur, wenn das Fenster geschlossen wird.
 
+#include "core/Console.h"
 #include "core/FileWatcher.h"
 #include "core/Math.h"
 #include "renderer/Renderer.h"
@@ -80,17 +81,26 @@ public:
     // Wie model(), aber mit voller Matrix (Position, Drehung, Groesse).
     void model(const std::string& file, const glm::mat4& transform, const std::string& clip = "", int id = 0,
                const std::string& material = "");
+    // true, wenn der (nicht loopende) Clip dieser Modell-Instanz zu Ende ist (fuer AnimStateMachine::update)
+    // Abspielart der naechsten model()-Aufrufe dieser Instanz (Standard: loop, Tempo 1, Blende 0.15 s). sm.loop()/speed()/fade() passen.
+    void animStyle(const std::string& file, int id, bool loop, float speed = 1.0f, float fadeSeconds = 0.15f);
+    bool animFinished(const std::string& file, int id = 0) const;
     void line(const glm::vec3& a, const glm::vec3& b, const glm::vec3& color = glm::vec3(1.0f), float thickness = 0.05f);
 
     // ---- abfragen ----
     bool down(const std::string& action) const { return actions.down(input_, action); }
     bool pressed(const std::string& action) const { return actions.pressed(input_, action); }
     void reload();
+    void quit() { quitRequested_ = true; }
     // Hot-Reload: beobachtet assets/ und packs/ (alle 0,4 s). Aenderung -> pollReload() laedt Ressourcen neu und liefert true
     // (dann Szene/Daten, die du selbst aus Dateien gebaut hast, neu laden). Typisch: if (app.pollReload()) scene.load(app, "level");
     void watchAssets(bool on);
     bool pollReload();
     void assetsSynced() { watcher_.sync(); }  // nach eigenem Schreiben von Asset-Dateien aufrufen, damit es nicht als Aenderung zaehlt
+    // Konsole (F1, Aktion "console"): Befehle/Variablen registrieren, app.console().variable("speed", &speed);
+    // Zeichnen im UI-Block: app.ui().begin(...); ...; app.drawConsole(); app.ui().end();
+    Console& console() { return console_; }
+    void drawConsole(float width = 640.0f);
     // Debug: FPS, Frame-Zeit und Zeichenaufrufe im Fenstertitel (aktualisiert 2x pro Sekunde)
     bool debugTitle = false;
     // Debug-Zeichnen (Linien, immer sichtbar waehrend des Frames)
@@ -130,13 +140,17 @@ private:
     std::unique_ptr<Ui> ui_;
     std::unique_ptr<Audio> audio_;
     Input input_;
+    Console console_;
     FileWatcher watcher_;
     bool watching_ = false;
+    bool quitRequested_ = false;
     double nextPoll_ = 0.0, nextTitle_ = 0.0;
     std::string baseTitle_;
     struct Anim {
         std::unique_ptr<AnimPlayer> player;
         std::string clip;
+        bool loop = true;
+        float speed = 1.0f, fade = 0.15f;
     };
     std::map<std::string, Anim> anims_;
     bool inFrame_ = false;

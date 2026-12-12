@@ -34,6 +34,38 @@ App::App(const AppOptions& o) {
     audio_ = std::make_unique<Audio>(assets_);
     window_->setTextInput(true);
     loadActions();
+    // Standard-Variablen und -Befehle der Konsole
+    console_.variable("instancing", &renderer_->instancing, "instancing an/aus");
+    console_.variable("culling", &renderer_->cullingEnabled, "Sichtpyramiden-Culling an/aus");
+    console_.variable("shadows", &renderer_->shadowsEnabled, "Schatten an/aus");
+    console_.variable("post", &renderer_->post.enabled, "Nachbearbeitung an/aus");
+    console_.variable("bloom", &renderer_->post.bloom, "Bloom an/aus");
+    console_.variable("bloom_strength", &renderer_->post.bloomStrength);
+    console_.variable("vignette", &renderer_->post.vignette);
+    console_.variable("fxaa", &renderer_->post.fxaa);
+    console_.variable("exposure", &renderer_->env.exposure);
+    console_.variable("fog", &renderer_->env.fogDensity);
+    console_.variable("fov", &camera.fov, "Sichtfeld in Grad");
+    console_.variable("speed", &camera.speed, "Flugkamera-Tempo");
+    console_.variable("debug_title", &debugTitle, "FPS/Stats im Fenstertitel");
+    console_.command("reload", "reload  Ressourcen neu laden", [this](const std::vector<std::string>&) {
+        reload();
+        return std::string("neu geladen");
+    });
+    console_.command("stats", "stats  Zeichenstatistik", [this](const std::vector<std::string>&) {
+        const Renderer::Stats& st = renderer_->stats();
+        return std::to_string(st.drawn) + " Objekte, " + std::to_string(st.drawCalls) + " Aufrufe (" + std::to_string(st.instanced) +
+               " instanziert), " + std::to_string(st.culled) + " weggeschnitten";
+    });
+    console_.command("screenshot", "screenshot <datei.ppm>", [this](const std::vector<std::string>& a) {
+        if (a.empty()) return std::string("Dateiname fehlt");
+        screenshot(a[0]);
+        return "gespeichert: " + a[0];
+    });
+    console_.command("quit", "quit  Programm beenden", [this](const std::vector<std::string>&) {
+        quitRequested_ = true;
+        return std::string("bis bald");
+    });
     lastTicks_ = static_cast<double>(SDL_GetTicksNS()) * 1e-9;
 }
 
@@ -67,6 +99,30 @@ void App::reload() {
     renderer_->reloadShaders();
     ui_->loadTheme();
     loadActions();
+}
+
+void App::drawConsole(float width) {
+    if (pressed("console")) {
+        console_.open = !console_.open;
+        if (console_.open) ui_->focusTextField("console_input");
+    }
+    if (!console_.open) return;
+    Ui& ui = *ui_;
+    ui.panel("Konsole  (F1 schliesst, help = Befehle)", 8, 8, width);
+    const std::vector<std::string>& lines = console_.lines();
+    const size_t first = lines.size() > 10 ? lines.size() - 10 : 0;
+    for (size_t i = first; i < lines.size(); ++i) ui.label(lines[i], lines[i].rfind("> ", 0) != 0);
+    if (ui.wantsKeyboard()) {
+        if (input_.pressed(SDL_SCANCODE_UP)) console_.historyStep(-1);
+        if (input_.pressed(SDL_SCANCODE_DOWN)) console_.historyStep(1);
+    }
+    if (ui.textField("console_input", console_.input)) {
+        const std::string line = console_.input;
+        console_.input.clear();
+        console_.execute(line);
+        ui.focusTextField("console_input");  // nach Enter weitertippen
+    }
+    ui.endPanel();
 }
 
 void App::watchAssets(bool on) {
@@ -115,7 +171,7 @@ bool App::frame() {
     input_.beginFrame();
     SDL_Event e;
     while (SDL_PollEvent(&e)) input_.handleEvent(e);
-    if (input_.quitRequested()) return false;
+    if (input_.quitRequested() || quitRequested_) return false;
 
     const double now = static_cast<double>(SDL_GetTicksNS()) * 1e-9;
     dt_ = static_cast<float>(std::min(now - lastTicks_, 0.1));
@@ -127,8 +183,8 @@ bool App::frame() {
         nextTitle_ = time_ + 0.5;
         if (baseTitle_.empty()) baseTitle_ = "Engine";
         const Renderer::Stats& st = renderer_->stats();
-        char buf[160];
-        std::snprintf(buf, sizeof buf, " | %.0f FPS  %.1f ms | %d gezeichnet, %d weggeschnitten", dt_ > 0 ? 1.0f / dt_ : 0.0f, dt_ * 1000.0f, st.drawn, st.culled);
+        char buf[200];
+        std::snprintf(buf, sizeof buf, " | %.0f FPS  %.1f ms | %d Objekte, %d Aufrufe (%d instanziert), %d weggeschnitten", dt_ > 0 ? 1.0f / dt_ : 0.0f, dt_ * 1000.0f, st.drawn, st.drawCalls, st.instanced, st.culled);
         window_->setTitle(baseTitle_ + buf);
     }
     renderer_->setTime(static_cast<float>(time_));
@@ -192,13 +248,25 @@ void App::model(const std::string& file, const glm::mat4& t, const std::string& 
         Anim& a = anims_[file + "#" + std::to_string(id)];
         if (!a.player) a.player = std::make_unique<AnimPlayer>(&m->data);
         if (a.clip != clip) {
-            a.player->play(clipIndex, true);
+            a.player->play(clipIndex, a.loop, a.fade);
             a.clip = clip;
         }
-        a.player->update(dt_);
+        a.player->update(dt_, a.speed);
         joints = &a.player->matrices();
     }
     renderer_->drawModel(*m, t, glm::vec3(1.0f), joints, material.empty() ? nullptr : resources_->material(material));
+}
+
+void App::animStyle(const std::string& file, int id, bool loop, float speed, float fadeSeconds) {
+    Anim& a = anims_[file + "#" + std::to_string(id)];
+    a.loop = loop;
+    a.speed = speed;
+    a.fade = fadeSeconds;
+}
+
+bool App::animFinished(const std::string& file, int id) const {
+    const auto it = anims_.find(file + "#" + std::to_string(id));
+    return it != anims_.end() && it->second.player && it->second.player->finished();
 }
 
 void App::line(const glm::vec3& a, const glm::vec3& b, const glm::vec3& color, float thickness) {
