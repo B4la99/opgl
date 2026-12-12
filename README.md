@@ -15,6 +15,10 @@ Ein Include für alles: `#include "Engine.h"` (oder nur die Einzel-Header).
 CMake: je Modul ein Target (`engine_core`, `engine_window`, …). `engine` linkt alle. Nur das Nötige linken geht auch,
 z. B. ein Server nur `engine_core engine_resources engine_net`.
 
+## Eigenes Spiel ausserhalb dieses Ordners
+
+Kopiere `templates/mein_spiel` irgendwohin, setze in dessen `CMakeLists.txt` den Pfad `ENGINE_DIR` auf diesen Ordner und baue mit `cmake -S . -B build` / `cmake --build build --config Release`. Eigene Dateien liegen im Spiel unter `assets/base/` und ueberschreiben gleichnamige der Engine. Start im Spiel-Ordner.
+
 ## Werkzeuge im Alltag
 
 - **Hot-Reload:** `app.watchAssets(true)` und im Loop `if (app.pollReload()) { /* eigene Daten neu laden */ }`. Datei speichern genuegt.

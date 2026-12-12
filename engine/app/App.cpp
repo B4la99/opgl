@@ -23,6 +23,14 @@ App::App(const AppOptions& o) {
     fs::path root = o.root;
     if (root.empty() && !AssetFiles::findProjectRoot(fs::current_path(), root))
         throw std::runtime_error("Ordner assets/base nicht gefunden (Programm im Projektordner starten)");
+#ifdef ENGINE_ASSETS_DIR
+    {   // Engine-Assets zuerst (niedrigste Prioritaet), das Spiel darueber - ausser Spiel und Engine sind derselbe Ordner
+        std::error_code ec;
+        const fs::path engineBase = ENGINE_ASSETS_DIR;
+        if (fs::is_directory(engineBase, ec) && fs::weakly_canonical(engineBase, ec) != fs::weakly_canonical(root / "assets" / "base", ec))
+            assets_.mount(engineBase);
+    }
+#endif
     assets_.mount(root / "assets" / "base");
     assets_.mountPacks(root / "packs");
 

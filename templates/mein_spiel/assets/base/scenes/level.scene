@@ -1,0 +1,31 @@
+; Deine erste Szene. Speichern genuegt, sie laedt sich selbst neu. Mehr: docs/FORMATE.md in der Engine.
+[env]
+sky = gradient
+
+[camera]
+pos = 0, 4, 10
+look_at = 0, 1, 0
+
+[light sun]
+type = directional
+dir = -0.4, -1, -0.3
+intensity = 3
+shadow = true
+
+[box boden]
+pos = 0, -0.5, 0
+size = 30, 1, 30
+texture = ground
+uv = 0.5
+
+[shape turm]
+shape = cylinder
+pos = 0, 1.5, 0
+size = 1.5, 3, 1.5
+color = 0.9, 0.5, 0.2
+
+; Prefab aus der Engine einsetzen: haus.scene liegt in den Engine-Assets
+[instance haus]
+scene = haus
+pos = 6, 0, -2
+yaw = 20

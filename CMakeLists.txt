@@ -5,6 +5,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_WARN_DEPRECATED OFF)
 
+# Als eigenes Projekt oder per add_subdirectory(<pfad>/opgl engine) aus einem Spiel-Projekt benutzbar (siehe templates/mein_spiel)
+set(ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(ENGINE_IS_TOP ON)
+else()
+  set(ENGINE_IS_TOP OFF)
+endif()
+option(ENGINE_BUILD_EXAMPLES "Beispiele, Arena und Tests mitbauen" ${ENGINE_IS_TOP})
+
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -104,6 +113,8 @@ target_link_libraries(engine_ui PUBLIC engine_window engine_renderer)
 
 # app: bequeme Huelle (App-Klasse) ueber window + renderer
 engine_module(app)
+# Die Engine-Assets (Shader, Standard-Materialien) liegen immer im Engine-Ordner; ein Spiel legt eigene unter <spiel>/assets/base darueber
+target_compile_definitions(engine_app PRIVATE ENGINE_ASSETS_DIR="${ENGINE_DIR}/assets/base")
 target_link_libraries(engine_app PUBLIC engine_window engine_renderer engine_ui engine_audio)
 
 add_library(engine INTERFACE)
@@ -111,6 +122,7 @@ target_link_libraries(engine INTERFACE engine_core engine_resources engine_physi
 
 set(ENGINE_MODULES engine_core engine_resources engine_physics ${OPTIONAL_MODULES} engine_net engine_window engine_renderer engine_ui engine_audio engine_app)
 
+if(ENGINE_BUILD_EXAMPLES)
 # ---- Beispiele -----------------------------------------------------------------------------------
 add_executable(hello examples/hello/main.cpp)
 target_link_libraries(hello PRIVATE engine)
@@ -139,7 +151,7 @@ if(ENGINE_PHYSICS3D)
 endif()
 target_include_directories(engine_tests PRIVATE tests examples/dome)
 enable_testing()
-add_test(NAME engine COMMAND engine_tests ${CMAKE_SOURCE_DIR})
+add_test(NAME engine COMMAND engine_tests ${ENGINE_DIR})
 
 option(BUILD_ARENA "Arena-Beispielspiel (Host/Client/Server) mitbauen" ON)
 if(BUILD_ARENA)
@@ -158,16 +170,23 @@ if(BUILD_ARENA)
   target_link_libraries(tests PRIVATE arena_sim)
 
   enable_testing()
-  add_test(NAME all COMMAND tests ${CMAKE_SOURCE_DIR})
+  add_test(NAME all COMMAND tests ${ENGINE_DIR})
   set(EXTRA_TARGETS arena_sim game arena_server tests)
 endif()
 
-set(ALL_TARGETS ${ENGINE_MODULES} hello scene editor shapes dome showcase engine_tests ${EXTRA_TARGETS})
+endif()  # ENGINE_BUILD_EXAMPLES
+
+set(ALL_TARGETS ${ENGINE_MODULES})
+if(ENGINE_BUILD_EXAMPLES)
+  list(APPEND ALL_TARGETS hello scene editor shapes dome showcase engine_tests ${EXTRA_TARGETS})
+endif()
 if(MSVC)
   foreach(t ${ALL_TARGETS})
     target_compile_options(${t} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W3 /utf-8>)
   endforeach()
-  set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT hello)
+  if(ENGINE_BUILD_EXAMPLES AND ENGINE_IS_TOP)
+    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT hello)
+  endif()
 else()
   foreach(t ${ALL_TARGETS})
     target_compile_options(${t} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
