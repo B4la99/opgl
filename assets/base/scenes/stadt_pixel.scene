@@ -1,0 +1,27 @@
+; Stadt im Pixel-Look: dieselbe Stadt als Prefab, env/post/camera/Licht der Wurzelszene sind hier neu gesetzt.
+[instance alles]
+scene = stadt
+
+[post]
+enabled = true
+fxaa = false
+bloom_strength = 0.2
+passes = post_pixel
+param_size = 4
+param_levels = 6
+param_dither = 0.3
+param_outline = 0.6
+
+[camera]
+pos = 0, 22, 34
+look_at = 0, 0, 0
+
+[env]
+sky = gradient
+exposure = 1.0
+
+[light sun]
+type = directional
+dir = -0.5, -1, -0.3
+intensity = 3
+shadow = true

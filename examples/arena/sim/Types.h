@@ -46,6 +46,8 @@ struct InputCmd {
         w.f32(pitch);
         w.u8(buttons);
     }
+    // Pakete kommen aus dem Netz: NaN/Inf wuerden Position und Geschwindigkeit dauerhaft vergiften.
+    bool valid() const { return std::isfinite(yaw) && std::isfinite(pitch); }
     static InputCmd read(ByteReader& r) {
         InputCmd c;
         c.seq = r.u32();
@@ -53,7 +55,7 @@ struct InputCmd {
         c.moveZ = static_cast<int8_t>(r.u8());
         c.yaw = r.f32();
         c.pitch = r.f32();
-        c.buttons = r.u8();
+        c.buttons = r.u8() & (BtnJump | BtnDash | BtnMelee | BtnShoot);  // unbekannte Bits ignorieren
         return c;
     }
 };

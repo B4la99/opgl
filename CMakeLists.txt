@@ -10,6 +10,7 @@ if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
 endif()
 
 include(FetchContent)
+set(FETCHCONTENT_QUIET OFF)  # Download-Fortschritt anzeigen
 
 # ---- Abhaengigkeiten ---------------------------------------------------------------------------
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -32,7 +33,7 @@ FetchContent_Declare(enet
 FetchContent_MakeAvailable(SDL3 glm enet)
 
 # ---- Jolt (3D-Physik), optional ---------------------------------------------------------------------
-option(ENGINE_PHYSICS3D "Jolt-Physik einbauen (wird per Git geladen, erster Build dauert ein paar Minuten)" ON)
+option(ENGINE_PHYSICS3D "Jolt-Physik einbauen (wird per Git geladen, erster Configure/Build dauert ein paar Minuten)" OFF)
 if(ENGINE_PHYSICS3D)
   set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)   # passt zu SDL/glm (/MD)
   set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
@@ -121,11 +122,17 @@ add_executable(dome examples/dome/main.cpp)
 target_link_libraries(dome PRIVATE engine)
 target_include_directories(dome PRIVATE examples/dome)
 
+add_executable(editor examples/editor/main.cpp)
+target_link_libraries(editor PRIVATE engine)
+
+add_executable(shapes examples/shapes/main.cpp)
+target_link_libraries(shapes PRIVATE engine)
+
 add_executable(showcase examples/showcase/main.cpp)
 target_link_libraries(showcase PRIVATE engine)
 
 add_executable(engine_tests tests/engine_tests.cpp)
-target_link_libraries(engine_tests PRIVATE engine_audio engine_resources engine_physics)
+target_link_libraries(engine_tests PRIVATE engine_audio engine_resources engine_physics engine_window)
 if(ENGINE_PHYSICS3D)
   target_link_libraries(engine_tests PRIVATE engine_physics3d)
   target_compile_definitions(engine_tests PRIVATE ENGINE_HAS_PHYSICS3D)
@@ -155,7 +162,7 @@ if(BUILD_ARENA)
   set(EXTRA_TARGETS arena_sim game arena_server tests)
 endif()
 
-set(ALL_TARGETS ${ENGINE_MODULES} hello showcase engine_tests ${EXTRA_TARGETS})
+set(ALL_TARGETS ${ENGINE_MODULES} hello scene editor shapes dome showcase engine_tests ${EXTRA_TARGETS})
 if(MSVC)
   foreach(t ${ALL_TARGETS})
     target_compile_options(${t} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W3 /utf-8>)

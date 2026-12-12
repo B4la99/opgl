@@ -63,6 +63,8 @@ bool Material::parse(const std::string& text, Material& out, std::string& error)
             m.depthTest = v == "true" || v == "1" || v == "yes";
         } else if (k == "shadow") {
             m.castShadow = v == "true" || v == "1" || v == "yes";
+        } else if (k == "wireframe") {
+            m.wireframe = v == "true" || v == "1" || v == "yes";
         } else if (k == "color") {
             float f[4] = {1, 1, 1, 1};
             const int n = parseFloats(kv.second, f, 4);

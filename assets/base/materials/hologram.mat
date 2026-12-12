@@ -1,0 +1,12 @@
+; Rand leuchtet, Mitte durchsichtig
+[material]
+shader = fresnel
+blend = add
+cull = none
+shadow = false
+depth_write = false
+color = 0.2, 0.9, 1.0
+
+[params]
+power = 2.5
+strength = 3

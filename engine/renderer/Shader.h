@@ -22,7 +22,9 @@ public:
     // Laedt shaders/<name>.vert und shaders/<name>.frag aus den Packs. In den Dateien geht
     //   #include "datei.glsl"     (gesucht in shaders/, auch aus Packs)
     // nullptr + Meldung in `error` bei Fehlern.
-    static std::unique_ptr<Shader> fromAssets(const AssetFiles& assets, const std::string& name, std::string& error);
+    // instanced = true: Variante mit `#define INSTANCED 1` (Modellmatrix kommt als Vertex-Attribut 5..8). nullptr, wenn der
+    // Vertex-Shader INSTANCED nicht kennt (dann einzeln zeichnen).
+    static std::unique_ptr<Shader> fromAssets(const AssetFiles& assets, const std::string& name, std::string& error, bool instanced = false);
 
     void use() const;
     bool has(const std::string& name) const { return location(name) >= 0; }

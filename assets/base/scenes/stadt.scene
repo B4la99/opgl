@@ -1,0 +1,53 @@
+; Prefab 3: Stadt aus Haeusern. Aeussere Einstellungen gewinnen gegen innere.
+[env]
+sky = gradient
+exposure = 1.0
+fog = 0.008
+
+[post]
+enabled = true
+bloom_strength = 0.25
+vignette = 0.3
+
+[camera]
+pos = 0, 22, 34
+look_at = 0, 0, 0
+
+[light sun]
+type = directional
+dir = -0.5, -1, -0.3
+intensity = 3
+shadow = true
+
+[box boden]
+pos = 0, -0.5, 0
+size = 120, 1, 120
+texture = ground
+uv = 0.3
+
+; 4 x 3 Raster, leicht verdreht und verstreut, reproduzierbar (seed)
+[instance viertel]
+scene = haus
+pos = -18, 0, -14
+repeat = 4, 1, 3
+spacing = 12, 0, 12
+jitter = 0.8, 0, 0.8
+jitter_yaw = 15
+seed = 3
+dach.color = 0.2, 0.35, 0.7
+
+; ein einzelnes Haus anders: bigger, rotes Dach bleibt, Tuer gruen
+[instance rathaus]
+scene = haus
+pos = 0, 0, 16
+yaw = 180
+scale = 1.6
+tuer.color = 0.1, 0.5, 0.2
+
+; Ruine: gleiche Datei, Dach und Tuer per remove weggelassen
+[instance ruine]
+scene = haus
+pos = -16, 0, 16
+yaw = 30
+dach.remove = true
+tuer.remove = true

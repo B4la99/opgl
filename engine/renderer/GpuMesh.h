@@ -1,6 +1,7 @@
 #pragma once
 
 #include "resources/Model.h"
+#include "resources/Shapes.h"
 
 #include <glad/gl.h>
 
@@ -18,6 +19,11 @@ public:
     GpuMesh& operator=(GpuMesh&& other) noexcept;
 
     void draw() const;
+    // Mehrere Kopien in einem Aufruf: instanceVbo enthaelt `count` mat4 (Attribute 5..8, je Instanz weitergeschaltet)
+    void drawInstanced(GLuint instanceVbo, int count) const;
+    // Umkugel (lokal) fuer Culling; Radius 0 = unbekannt (nie wegschneiden)
+    glm::vec3 boundsCenter() const { return boundsCenter_; }
+    float boundsRadius() const { return boundsRadius_; }
 
 private:
     void release();
@@ -26,11 +32,9 @@ private:
     GLuint vbo_ = 0;
     GLuint ebo_ = 0;
     GLsizei count_ = 0;
+    glm::vec3 boundsCenter_{0.0f};
+    float boundsRadius_ = 0.0f;
 };
 
-// Einheitswuerfel (-0.5 .. 0.5) mit Normalen und UVs
-MeshData makeUnitCube();
 // Quadrat (0..1) in der XY-Ebene, fuer HUD-Rechtecke
 MeshData makeUnitQuad();
-// Kugel mit Durchmesser 1
-MeshData makeUnitSphere(int segments = 32, int rings = 16);

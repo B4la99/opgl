@@ -1,0 +1,8 @@
+[material]
+shader = gradient
+
+[params]
+color_a = 0.05, 0.1, 0.5
+color_b = 1.0, 0.4, 0.1
+y0 = 0
+y1 = 3

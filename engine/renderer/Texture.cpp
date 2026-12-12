@@ -6,7 +6,21 @@ Texture::~Texture() {
     if (id_) glDeleteTextures(1, &id_);
 }
 
+namespace {
+// Hochladen bindet die Textur. Damit das keine Bindung einer gerade benutzten Einheit (0..7) ueberschreibt,
+// laeuft es auf einer eigenen Einheit; die vorher aktive wird danach wiederhergestellt.
+struct UploadUnit {
+    GLint previous = 0;
+    UploadUnit() {
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &previous);
+        glActiveTexture(GL_TEXTURE15);
+    }
+    ~UploadUnit() { glActiveTexture(static_cast<GLenum>(previous)); }
+};
+}  // namespace
+
 std::unique_ptr<Texture> Texture::fromPixels(int width, int height, const uint8_t* rgba, bool srgb) {
+    UploadUnit unit;
     std::unique_ptr<Texture> t(new Texture());
     t->width_ = width;
     t->height_ = height;
@@ -33,6 +47,7 @@ std::unique_ptr<Texture> Texture::fromImageBytes(const std::vector<uint8_t>& byt
 
 std::unique_ptr<Texture> Texture::cubeFromImageBytes(const std::vector<std::vector<uint8_t>>& six, bool srgb) {
     if (six.size() != 6) return nullptr;
+    UploadUnit unit;
     std::unique_ptr<Texture> t(new Texture());
     t->cube_ = true;
     glGenTextures(1, &t->id_);

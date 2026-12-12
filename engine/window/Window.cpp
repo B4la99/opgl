@@ -33,6 +33,7 @@ Window::Window(const std::string& title, int width, int height, bool vsync) {
     };
 
     if (!SDL_Init(SDL_INIT_VIDEO)) fail("SDL_Init");
+    SDL_InitSubSystem(SDL_INIT_GAMEPAD);  // optional: ohne Gamepad-Unterstuetzung laeuft alles weiter
 
     if (width <= 0 || height <= 0) defaultSize(width, height);
 

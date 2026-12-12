@@ -1,0 +1,32 @@
+; Prefab 2: ein Haus aus Bausteinen (wuerfel.scene). Name hinter dem Typ = Adresse fuer Overrides ("wand_links.color = ...").
+[instance wand_links]
+scene = wuerfel
+pos = -2, 0, 0
+scale = 0.4, 3, 4
+
+[instance wand_rechts]
+scene = wuerfel
+pos = 2, 0, 0
+scale = 0.4, 3, 4
+
+[instance wand_hinten]
+scene = wuerfel
+pos = 0, 0, -1.8
+scale = 4, 3, 0.4
+
+[instance wand_vorn]
+scene = wuerfel
+pos = 0, 0, 1.8
+scale = 4, 3, 0.4
+; Tuer: vorne in der Wand ein dunkler Block
+[box tuer]
+pos = 0, 1, 2.05
+size = 1, 2, 0.1
+color = 0.35, 0.2, 0.1
+
+[shape dach]
+shape = pyramid
+pos = 0, 4.2, 0
+size = 5.4, 2.4, 5.4
+yaw = 45
+color = 0.7, 0.2, 0.15

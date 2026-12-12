@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -67,6 +68,12 @@ public:
 
     // Shader neu aus den Packs laden. Bei Fehler bleibt der alte Stand, false + Meldung im Log.
     bool reloadShaders();
+    // Verwirft alles, was in diesem Frame schon gezeichnet wurde (die Liste haelt Zeiger auf Ressourcen).
+    // Muss vor Resources::clear() laufen. App::reload() macht das selbst.
+    void dropQueued() {
+        items_.clear();
+        particleBatches_.clear();
+    }
 
     void beginFrame(int pixelWidth, int pixelHeight, const glm::vec3& clearColor);
     void setCamera(const glm::mat4& view, const glm::mat4& projection, const glm::vec3& cameraPos);
@@ -87,6 +94,8 @@ public:
     // Material = nullptr: "default". Die Form ist ein Einheitswuerfel (Mitte, Groesse).
     void drawBox(const glm::vec3& center, const glm::vec3& size, const glm::vec3& color, const Texture* texture, float uvScale,
                  const Material* material = nullptr);
+    // Beliebig gedrehte/skalierte Box (Einheitswuerfel * transform), sonst wie drawBox
+    void drawBox(const glm::mat4& transform, const glm::vec3& color, const Texture* texture, float uvScale, const Material* material);
     void drawSphere(const glm::vec3& center, float diameter, const Material* material, const glm::vec3& color = glm::vec3(1.0f));
     // Eigenes Mesh mit eigenem Material.
     void drawMesh(const GpuMesh& mesh, const glm::mat4& transform, const Material* material, const Overrides& overrides = {},
@@ -95,12 +104,25 @@ public:
     void drawModel(const Resources::GpuModel& model, const glm::mat4& transform, const glm::vec3& tint,
                    const std::vector<glm::mat4>* joints, const Material* material = nullptr);
     // Partikel als Billboards zur Kamera (nach setCamera aufrufen). Textur: textures/<config.texture>.png, sonst weicher Fleck.
+    // Fertige Form (resources/Shapes.h) mit beliebiger Matrix/Transform. Flache Formen sind doppelseitig.
+    void drawShape(Shape shape, const glm::mat4& transform, const Material* material = nullptr, const Overrides& overrides = {});
     void drawParticles(const ParticleSystem& system);
     // Rohes OpenGL an dieser Stelle der Reihenfolge (Opaque-Phase, Kamera/Licht gesetzt, Tiefentest an).
     // Du darfst Zustand aendern, solltest aber Framebuffer/Viewport lassen.
     void drawCallback(std::function<void()> fn);
     float time() const { return time_; }
     const glm::mat4& viewProj() const { return viewProj_; }
+    // Zahlen des letzten gezeichneten Frames (fuer Debug-Anzeigen)
+    struct Stats {
+        int items = 0;   // eingereichte Zeichenaufrufe
+        int culled = 0;  // davon wegen Sichtpyramide nicht gezeichnet
+        int drawn = 0;
+        int drawCalls = 0;   // tatsaechliche GL-Zeichenaufrufe (Haupt-Pass)
+        int instanced = 0;   // Objekte, die in Instancing-Aufrufen steckten
+    };
+    const Stats& stats() const { return stats_; }
+    bool instancing = true;      // gleiche Objekte (Mesh, Material, Overrides) in einem Aufruf zeichnen
+    bool cullingEnabled = true;  // Objekte ausserhalb der Kamera weglassen (Schatten-Pass zeichnet weiter alles)
     void drawLine(const glm::vec3& from, const glm::vec3& to, const glm::vec3& color, float thickness);
 
     // Alles bisher Gemerkte zeichnen.
@@ -147,7 +169,10 @@ private:
     void pushItem(Item&& item);
     void renderShadowPass();
     void renderSky();
-    void drawItem(const Item& item);
+    void drawItem(const Item& item, const glm::mat4* instances = nullptr, int instanceCount = 0);
+    static bool batchable(const Item& it);
+    static int batchCompare(const Item& a, const Item& b, const Material* ma, const Material* mb);
+    Shader* instancedShader(const std::string& name);  // nullptr: Shader kennt kein INSTANCED
     void applyFrameUniforms(const Shader& s);
     void setupShadowTarget();
     bool ensurePostTargets();
@@ -162,6 +187,10 @@ private:
     Material unlitMaterial_;
     std::map<std::string, std::unique_ptr<Shader>> shaders_;
     std::map<std::string, bool> failedShaders_;
+    std::map<std::string, std::unique_ptr<Shader>> instShaders_;
+    std::set<std::string> noInstancing_;
+    GLuint instanceVbo_ = 0;
+    std::vector<glm::mat4> instanceScratch_;
     std::unique_ptr<Shader> hud_;
     std::unique_ptr<Shader> ui_;
     GLuint uiVao_ = 0, uiVbo_ = 0;
@@ -169,6 +198,7 @@ private:
     GpuMesh cube_;
     GpuMesh quad_;
     GpuMesh sphere_;
+    std::map<Shape, std::unique_ptr<GpuMesh>> shapes_;
     GLuint emptyVao_ = 0;
 
     std::vector<Light> lights_;
@@ -189,6 +219,7 @@ private:
     glm::mat4 view_{1.0f};
     glm::mat4 proj_{1.0f};
     glm::mat4 viewProj_{1.0f};
+    Stats stats_;
     glm::vec3 camPos_{0.0f};
     glm::vec3 clearColor_{0.5f};
 
@@ -199,6 +230,8 @@ private:
     GLuint hdrFbo_ = 0, hdrTex_ = 0;
     GLuint ldrFbo_ = 0, ldrTex_ = 0, ldr2Fbo_ = 0, ldr2Tex_ = 0;
     std::map<std::string, std::unique_ptr<Shader>> postCustom_;
+    std::set<std::string> postCustomFailed_;  // einmal melden, F5 versucht erneut
+    bool postBroken_ = false;                 // Post-Shader/Framebuffer kaputt: ohne Post weiterlaufen, F5 versucht erneut
     GLuint bloomFbo_[2][2] = {{0, 0}, {0, 0}}, bloomTex_[2][2] = {{0, 0}, {0, 0}};
     std::unique_ptr<Shader> postBright_, postBlur_, postComposite_, postFxaa_;
     void releasePostTargets();

@@ -32,6 +32,7 @@ public:
     int parse(const std::string& text);
 
     const std::vector<Section>& sections() const { return sections_; }
+    std::vector<Section>& sections() { return sections_; }  // z.B. fuer Szenen-Zusammenfuehrung (Patch)
     const Section* find(const std::string& name) const;                  // erste Section mit diesem Namen
     std::vector<const Section*> withPrefix(const std::string& prefix) const;  // z.B. "box "
 

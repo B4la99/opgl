@@ -66,7 +66,7 @@ void Ui::begin(const Input& input, float pixelScale) {
 }
 
 unsigned Ui::idFor(const std::string& label) const {
-    return static_cast<unsigned>(std::hash<std::string>{}(label)) ^ (panelId_ * 2654435761u) | 1u;
+    return (static_cast<unsigned>(std::hash<std::string>{}(label)) ^ (panelId_ * 2654435761u)) | 1u;
 }
 
 bool Ui::hover(const glm::vec4& r) const {

@@ -75,20 +75,31 @@ InputCmd ArenaApp::buildInput() const {
     c.pitch = pitch_;
     if (!window_->mouseCaptured()) return c;
 
-    const int mx = (input_.down(SDL_SCANCODE_D) ? 1 : 0) - (input_.down(SDL_SCANCODE_A) ? 1 : 0);
-    const int mz = (input_.down(SDL_SCANCODE_W) ? 1 : 0) - (input_.down(SDL_SCANCODE_S) ? 1 : 0);
+    const int mx = (actions_.down(input_, "right") ? 1 : 0) - (actions_.down(input_, "left") ? 1 : 0);
+    const int mz = (actions_.down(input_, "forward") ? 1 : 0) - (actions_.down(input_, "back") ? 1 : 0);
     c.moveX = static_cast<int8_t>(mx * 127);
     c.moveZ = static_cast<int8_t>(mz * 127);
-    if (input_.down(SDL_SCANCODE_SPACE)) c.buttons |= BtnJump;
-    if (input_.down(SDL_SCANCODE_LSHIFT) || input_.down(SDL_SCANCODE_Q)) c.buttons |= BtnDash;
-    if (input_.mouseDown(SDL_BUTTON_LEFT)) c.buttons |= BtnMelee;
-    if (input_.mouseDown(SDL_BUTTON_RIGHT) || input_.down(SDL_SCANCODE_E)) c.buttons |= BtnShoot;
+    if (actions_.down(input_, "jump")) c.buttons |= BtnJump;
+    if (actions_.down(input_, "dash")) c.buttons |= BtnDash;
+    if (actions_.down(input_, "melee")) c.buttons |= BtnMelee;
+    if (actions_.down(input_, "shoot")) c.buttons |= BtnShoot;
     return c;
 }
 
+void ArenaApp::loadActions() {
+    std::string text;
+    Config cfg;
+    if (data_.assets().readText("config/input.ini", text)) cfg.parse(text);
+    actions_.clear();
+    actions_.load(cfg);
+}
+
 void ArenaApp::reloadAssets() {
+    renderer_->dropQueued();  // gezeichnete Objekte zeigen auf Ressourcen, die gleich freigegeben werden
     resources_->clear();
     anims_.clear();
+    lastAttack_.clear();
+    loadActions();
     if (renderer_->reloadShaders())
         LOG_INFO("Assets neu geladen (F5)");
     else
@@ -105,6 +116,7 @@ int ArenaApp::run() {
         }
     }
     LOG_INFO("Projektordner: %s", data_.root().string().c_str());
+    loadActions();
 
     const Config& cc = data_.client();
     sensitivity_ = cc.getFloat("camera", "sensitivity", sensitivity_);
@@ -143,9 +155,9 @@ int ArenaApp::run() {
         input_.beginFrame();
         SDL_Event event;
         while (SDL_PollEvent(&event)) input_.handleEvent(event);
-        if (input_.quitRequested() || input_.pressed(SDL_SCANCODE_ESCAPE)) break;
-        if (input_.pressed(SDL_SCANCODE_TAB)) window_->setMouseCaptured(!window_->mouseCaptured());
-        if (input_.pressed(SDL_SCANCODE_F5)) reloadAssets();
+        if (input_.quitRequested() || actions_.pressed(input_, "quit")) break;
+        if (actions_.pressed(input_, "mouse_toggle")) window_->setMouseCaptured(!window_->mouseCaptured());
+        if (actions_.pressed(input_, "reload")) reloadAssets();
 
         if (window_->mouseCaptured()) {
             yaw_ += input_.mouseDX() * sensitivity_;
@@ -242,8 +254,7 @@ void ArenaApp::drawCharacter(int id, const PlayerState& st, const glm::vec3& pos
         loop = false;
         fade = 0.05f;
         // neuer Schlag (Kombo): Animation von vorn
-        static std::map<int, float> lastAttack;
-        float& prevAttack = lastAttack[id];
+        float& prevAttack = lastAttack_[id];
         restart = st.attackTime > prevAttack + 0.01f;
         prevAttack = st.attackTime;
     } else if (st.motion == Motion::Air || st.motion == Motion::WallRun || st.motion == Motion::Dash) {

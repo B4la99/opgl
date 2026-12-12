@@ -1,6 +1,7 @@
 #include "renderer/Shader.h"
 
 #include "resources/AssetFiles.h"
+#include "resources/ShaderSource.h"
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -29,45 +30,24 @@ GLuint compile(GLenum type, const std::string& source) {
     return shader;
 }
 
-bool expand(const AssetFiles& assets, const std::string& file, std::string& out, int depth, std::string& error) {
-    std::string text;
-    if (!assets.readText(file, text)) {
-        error = "Shader-Datei fehlt: " + file;
-        return false;
-    }
-    if (depth > 8) {
-        error = "Shader #include zu tief verschachtelt: " + file;
-        return false;
-    }
-    size_t pos = 0;
-    while (pos < text.size()) {
-        size_t end = text.find('\n', pos);
-        if (end == std::string::npos) end = text.size();
-        const std::string line = text.substr(pos, end - pos);
-        pos = end + 1;
-        const size_t inc = line.find("#include");
-        if (inc != std::string::npos && line.find_first_not_of(" \t") == inc) {
-            const size_t a = line.find('"', inc);
-            const size_t b = a == std::string::npos ? a : line.find('"', a + 1);
-            if (b == std::string::npos) {
-                error = file + ": #include ohne Dateinamen in Anfuehrungszeichen";
-                return false;
-            }
-            if (!expand(assets, "shaders/" + line.substr(a + 1, b - a - 1), out, depth + 1, error)) return false;
-        } else {
-            out += line;
-            out += '\n';
-        }
-    }
-    return true;
-}
-
 }  // namespace
 
-std::unique_ptr<Shader> Shader::fromAssets(const AssetFiles& assets, const std::string& name, std::string& error) {
+std::unique_ptr<Shader> Shader::fromAssets(const AssetFiles& assets, const std::string& name, std::string& error, bool instanced) {
     std::string vs, fs;
-    if (!expand(assets, "shaders/" + name + ".vert", vs, 0, error)) return nullptr;
-    if (!expand(assets, "shaders/" + name + ".frag", fs, 0, error)) return nullptr;
+    if (!expandShaderSource(assets, "shaders/" + name + ".vert", vs, error)) return nullptr;
+    if (instanced) {
+        if (vs.find("INSTANCED") == std::string::npos) {
+            error = "shaders/" + name + ": keine Instancing-Unterstuetzung";
+            return nullptr;
+        }
+        const size_t eol = vs.find('\n');
+        if (vs.compare(0, 8, "#version") != 0 || eol == std::string::npos) {
+            error = "shaders/" + name + ": #version fehlt in der ersten Zeile";
+            return nullptr;
+        }
+        vs.insert(eol + 1, "#define INSTANCED 1\n");
+    }
+    if (!expandShaderSource(assets, "shaders/" + name + ".frag", fs, error)) return nullptr;
     try {
         return std::make_unique<Shader>(vs, fs);
     } catch (const std::exception& e) {

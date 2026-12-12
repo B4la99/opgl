@@ -34,6 +34,7 @@ private:
     Match& match_;
     int snapshotEvery_;
     double accumulator_ = 0.0;
+    std::map<int, double> budget_;  // je Peer: erlaubte Pakete (Token-Bucket gegen Flut)
     std::map<int, int> peerToPlayer_;
 };
 

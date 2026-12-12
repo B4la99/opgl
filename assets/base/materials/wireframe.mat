@@ -1,0 +1,7 @@
+; Nur Kanten
+[material]
+shader = unlit
+wireframe = true
+cull = none
+shadow = false
+color = 0.3, 1.0, 0.5

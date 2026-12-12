@@ -5,10 +5,30 @@
 
 namespace arena {
 
+namespace {
+constexpr size_t kMaxPacketBytes = 1200;        // Hello/Input sind viel kleiner; alles darueber ist Muell oder Angriff
+constexpr double kMaxPacketsPerSecond = 200.0;  // Clients senden etwa 60 Eingabepakete pro Sekunde
+constexpr double kBurstPackets = 60.0;
+
+// Nur druckbare ASCII-/UTF-8-Zeichen, keine Steuerzeichen (Log-/UI-Einschleusung), maximal 24 Bytes
+std::string cleanName(const std::string& in) {
+    std::string out;
+    for (unsigned char ch : in) {
+        if (ch < 0x20 || ch == 0x7F) continue;
+        out.push_back(static_cast<char>(ch));
+        if (out.size() >= 24) break;
+    }
+    while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) out.pop_back();  // keine halbe UTF-8-Folge am Ende
+    if (!out.empty() && static_cast<unsigned char>(out.back()) >= 0xC0) out.pop_back();
+    return out;
+}
+}  // namespace
+
 HostSession::HostSession(ServerTransport& transport, Match& match, int snapshotEveryTicks)
     : net_(transport), match_(match), snapshotEvery_(snapshotEveryTicks < 1 ? 1 : snapshotEveryTicks) {}
 
 void HostSession::update(double dt) {
+    for (auto& kv : budget_) kv.second = std::min(kv.second + dt * kMaxPacketsPerSecond, kBurstPackets);
     std::vector<NetEvent> events;
     net_.poll(events);
     for (const NetEvent& e : events) handle(e);
@@ -28,9 +48,14 @@ void HostSession::handle(const NetEvent& e) {
         case NetEvent::Type::Connect:
             break;  // wir warten auf Hello
         case NetEvent::Type::Disconnect:
+            budget_.erase(e.peer);
             onDisconnect(e.peer);
             break;
         case NetEvent::Type::Receive: {
+            if (e.data.size() > kMaxPacketBytes) break;
+            double& tokens = budget_.try_emplace(e.peer, kBurstPackets).first->second;
+            if (tokens < 1.0) break;  // zu viele Pakete: verwerfen
+            tokens -= 1.0;
             ByteReader r(e.data);
             const uint8_t type = r.u8();
             if (!r.ok()) break;
@@ -45,7 +70,7 @@ void HostSession::onHello(int peer, ByteReader& r) {
     if (peerToPlayer_.count(peer)) return;  // doppeltes Hello
 
     const uint16_t version = r.u16();
-    std::string name = r.str();
+    std::string name = cleanName(r.str());
     if (!r.ok()) return;
 
     auto reject = [&](const std::string& reason) {
@@ -101,6 +126,7 @@ void HostSession::onInput(int peer, ByteReader& r) {
     for (int i = 0; i < count && i < 32; ++i) {
         const InputCmd cmd = InputCmd::read(r);
         if (!r.ok()) return;
+        if (!cmd.valid()) continue;
         match_.pushInput(it->second, cmd);
     }
 }

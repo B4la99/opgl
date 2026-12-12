@@ -46,7 +46,7 @@ int Match::playerCount() const {
 }
 
 void Match::pushInput(int id, const InputCmd& cmd) {
-    if (!has(id)) return;
+    if (!has(id) || !cmd.valid()) return;  // nicht endliche Winkel (NaN/Inf) verwerfen
     Slot& s = slots_[static_cast<size_t>(id)];
     // Nur neuere Eingaben annehmen (Pakete koennen doppelt oder vertauscht ankommen)
     if (s.lastReceived != 0 && static_cast<int32_t>(cmd.seq - s.lastReceived) <= 0) return;

@@ -75,12 +75,11 @@ int main(int argc, char** argv) {
             if (app.down("right")) dir.x += 1;
             if (!shot) g.movePlayer(dir, dt);
 
-            // Zielpunkt: Maus -> Ebene z = 0
+            // Zielpunkt: Strahl durch den Mauszeiger, geschnitten mit der Spielebene z = 0
             const float sc = app.window().pixelScale();
             const float winW = static_cast<float>(app.width()) / sc, winH = static_cast<float>(app.height()) / sc;
-            const float nx = app.input().mouseX() / winW * 2.0f - 1.0f, ny = 1.0f - app.input().mouseY() / winH * 2.0f;
-            const float th = std::tan(glm::radians(app.camera.fov) * 0.5f);
-            const glm::vec2 aim = glm::vec2(app.camera.pos) + glm::vec2(nx * th * (winW / winH), ny * th) * app.camera.pos.z;
+            const auto hit = math::rayPlaneHit(app.mouseRay(), {0, 0, 0}, {0, 0, 1});
+            const glm::vec2 aim = hit ? glm::vec2(hit->x, hit->y) : glm::vec2(0.0f, 5.0f);
             const bool fire = app.down("primary") && !app.ui().wantsMouse();
             if (!shot) g.update(dt, aim, fire);
             else if (!shotDefend) g.update(dt, aim, false);

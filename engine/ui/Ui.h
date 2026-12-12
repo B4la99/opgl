@@ -59,6 +59,7 @@ public:
     void text(float x, float y, const std::string& text, const glm::vec4& color);
     void rect(float x, float y, float w, float h, const glm::vec4& color);
 
+    void focusTextField(const std::string& idLabel) { focus_ = idFor(idLabel); }  // Tastatur an dieses Textfeld geben
     bool wantsMouse() const { return overPanel_ || active_ != 0; }  // Maus gehoert gerade der UI
     bool wantsKeyboard() const { return focus_ != 0; }               // ein Textfeld hat den Fokus
 

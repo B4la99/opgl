@@ -1,0 +1,5 @@
+; Prefab 1: ein einzelner Baustein. Wird in haus.scene als [instance] benutzt.
+[box block]
+size = 1, 1, 1
+pos = 0, 0.5, 0
+texture = wall
